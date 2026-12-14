@@ -31,20 +31,20 @@
   #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip {
     min-width: 44px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
-    background: var(--chip); color: var(--text); font: 600 14px/1 inherit; cursor: pointer;
+    background: var(--chip); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer;
   }
   .chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-text); border-color: var(--chip-on); }
   #otherInput { width: 90px; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; text-transform: uppercase; }
 
   .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .head .label { margin: 0; }
-  #gear { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font: 600 12px/1.2 inherit; cursor: pointer; }
+  #gear { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; }
   #panel { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   #panel h3 { margin: 0 0 4px; font-size: 13px; }
   #panel p { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   #panel .line { display: flex; gap: 6px; margin-bottom: 8px; }
   #panel input { flex: 1; min-width: 0; padding: 8px 10px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  #panel button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  #panel button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
   #panel hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
   #setup { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px; }
   #setup caption { text-align: left; color: var(--muted); padding-bottom: 6px; }
@@ -63,7 +63,7 @@
   .seatline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   #seatNow { font-size: 17px; font-weight: 700; }
   #seatMoved { font-size: 12px; color: var(--muted); flex-basis: 100%; }
-  #seatRow button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  #seatRow button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
   #seatPick { margin-top: 10px; }
   #seatPick .line { display: flex; gap: 6px; margin-bottom: 6px; }
   #seatType { flex: 1; min-width: 0; padding: 8px 10px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -102,7 +102,7 @@
   .row { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .dot {
     flex: 0 0 auto; width: 64px; height: 64px; border-radius: 50%; border: 0; cursor: pointer;
-    color: #fff; font: 700 14px/1 inherit; letter-spacing: .04em;
+    color: #fff; font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1; letter-spacing: .04em;
     transition: transform .08s ease;
   }
   .dot:active { transform: scale(.94); }
@@ -113,20 +113,44 @@
   .menu { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
   .menu button {
     padding: 9px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--text);
-    font: 600 13px/1 inherit; cursor: pointer; white-space: nowrap;
+    font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap;
     animation: slideOut .22s cubic-bezier(.2, .8, .3, 1) both;
   }
   .menu button.warn { color: var(--red); }
   .menu button.x { padding: 9px 11px; }
   @keyframes slideOut { from { opacity: 0; transform: translateX(-36px) scale(.6); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .menu button { animation: none; } }
+  /* Compact layout for the narrow pop-up Jotform Tables opens when a cell is double-clicked */
+  @media (max-width: 340px) {
+    #wrap { padding: 8px; border-radius: 10px; }
+    #chips { gap: 4px; margin-bottom: 8px; }
+    .chip { min-width: 0; padding: 6px 9px; font-size: 13px; }
+    #otherInput { width: 64px; padding: 5px 8px; font-size: 13px; }
+    #gear { padding: 3px 7px; font-size: 11px; }
+    #rows { grid-template-columns: 1fr; gap: 8px; }
+    .row { gap: 8px; }
+    .dot { width: 44px; height: 44px; font-size: 12px; box-shadow: none !important; }
+    .info .time { font-size: 15px; }
+    .info .sub, .info .hint { font-size: 12px; }
+    .menu button { padding: 7px 9px; font-size: 12px; }
+    #hint { display: none; }
+    #foot { margin-top: 6px; font-size: 12px; }
+    #seatRow { margin-top: 8px; padding-top: 8px; }
+    #seatNow { font-size: 14px; }
+    #seatTabs { display: none; }            /* the room map is too wide here; the number grid is used */
+    #seatGrid { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 3px; }
+    #seatGrid button { min-height: 36px; font-size: 13px; }
+    .editor { grid-template-columns: 1fr; }
+    #seatPick .line { flex-wrap: wrap; }
+    #seatType { flex-basis: 100%; }
+  }
   #hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
   .info { min-width: 0; }
   .info .time { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .info .sub { font-size: 13px; color: var(--muted); }
   .info .sub b { color: var(--text); }
   .info .hint { font-size: 13px; color: var(--muted); }
-  button.edit { margin-top: 3px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font: 600 12px/1.2 inherit; cursor: pointer; }
+  button.edit { margin-top: 3px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; }
 
   /* Edit panel */
   .editor { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
@@ -134,7 +158,7 @@
   .editor label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
   .editor input, .editor select { width: 100%; padding: 8px 10px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   .editor .actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: space-between; }
-  .editor .actions button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  .editor .actions button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
   .editor .actions .clear { color: var(--red); }
 
   /* Check-out reminder (only appears when a rule from the settings matches) */
@@ -144,7 +168,7 @@
   .alert li { margin-bottom: 4px; font-weight: 700; }
   .alert li small { display: block; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
   .alert .actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
-  .alert .actions button { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 14px/1 inherit; cursor: pointer; }
+  .alert .actions button { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; }
   .alert .actions .ok { background: var(--red); border-color: var(--red); color: #fff; }
   #debug { margin-top: 6px; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -905,7 +929,10 @@
     });
     resize();
   }
-  function seatTab() { return lsGet("tpcWidgetSeatTab") === "grid" ? "grid" : "map"; }
+  function seatTab() {
+    if (window.innerWidth <= 340) return "grid";      // narrow pop-up in Jotform Tables
+    return lsGet("tpcWidgetSeatTab") === "grid" ? "grid" : "map";
+  }
 
   function openSeats() {
     if (!current) { showError("Pick your initials first."); return; }
