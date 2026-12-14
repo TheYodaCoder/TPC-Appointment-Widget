@@ -340,7 +340,7 @@
   var SETUP = [
     ["staffNames", "Initials buttons for everyone", "JB, RW, JM"],
     ["allowOther", "Let staff type initials not on the list (Yes / No)", "Yes"],
-    ["seats", "Turns on seats and the seat map; check-in then needs a seat", "1-59, 1T-12T"],
+    ["seats", "Seat list; check-in asks for a seat. Blank uses the built-in room (1-59, 1T-12T). Type off to turn seats off", "1-59, 1T-12T"],
     ["seatField", "ID number of the form's own seat field, kept in step with moves", "14"],
     ["saveMode", "line = one line in this widget's column; columns or both = also fill separate fields", "both"],
     ["columns", "Which field gets which piece, as piece = field ID. Pieces: inTime, inBy, outTime, outBy, totalMin, seat, moved, allowedMin, overMin, notes, override, released", "inTime = 21; inBy = 22; outTime = 23; outBy = 24; totalMin = 25; seat = 26"],
@@ -1309,7 +1309,7 @@
       closeMenu();
       if ($("seatPick").classList.contains("hidden")) openSeats();
     }]);
-    if (state[side] && !(side === "in" && state.out)) items.push([side === "in" ? "Clear check-in" : "Clear check-out", "clear", "warn"]);
+    if (state[side]) items.push([side === "out" ? "Clear check-out" : (state.out ? "Clear check-in and out" : "Clear check-in"), "clear", "warn"]);
     items.push(["\u00d7", closeMenu, "x", "Close options"]);
     return items;
   }
@@ -1598,7 +1598,9 @@
     current = staff.indexOf(last) !== -1 ? last : "";
     state.in = parseSide(existingValue, "IN");
     state.out = parseSide(existingValue, "OUT");
-    seats = parseSeats(settings.seats);
+    // Seats are on by default with the built-in room. Type "off" in the seats setting to turn them off.
+    var rawSeats = String(settings.seats || "").trim();
+    seats = /^(off|none|no)$/i.test(rawSeats) ? [] : parseSeats(rawSeats || "1-59, 1T-12T");
     seatField = String(settings.seatField || "").trim();
     seat = seatOf(existingValue);
     var mv = /MOVED:\s*([^|]+)/i.exec(existingValue || "");
