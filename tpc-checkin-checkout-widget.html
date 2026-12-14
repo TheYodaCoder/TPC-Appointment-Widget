@@ -12,6 +12,7 @@
     --green: #1e9e57; --green-soft: #e4f6ec; --red: #d63a3a; --red-soft: #fdeaea;
     --chip: #eef1f5; --chip-on: #1b2330; --chip-on-text: #ffffff;
     --amber: #c98a00; --amber-soft: #fff6dd;
+    --in-text: #137a3f; --out-text: #c42626; --seat-text: #1d4ed8;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -19,6 +20,7 @@
       --green: #35c476; --green-soft: #17352a; --red: #f06060; --red-soft: #3b1d1d;
       --chip: #2a323f; --chip-on: #eef1f5; --chip-on-text: #10151c;
       --amber: #e0a92a; --amber-soft: #3a2f12;
+      --in-text: #4ade80; --out-text: #f87171; --seat-text: #7fb0ff;
     }
   }
   * { box-sizing: border-box; }
@@ -144,9 +146,25 @@
     #seatPick .line { flex-wrap: wrap; }
     #seatType { flex-basis: 100%; }
   }
+  /* Settings opened in its own browser tab */
+  body.settings-tab { background: #f4f6f9; }
+  @media (prefers-color-scheme: dark) { body.settings-tab { background: #12161c; } }
+  body.settings-tab #wrap { max-width: 760px; margin: 28px auto; padding: 24px; }
+  body.settings-tab .head, body.settings-tab #chips, body.settings-tab #rows,
+  body.settings-tab #seatRow, body.settings-tab #hint, body.settings-tab #debug { display: none !important; }
+  body.settings-tab #panel { border: 0; padding: 0; margin: 0; }
+  body.settings-tab #panel h1 { margin: 0 0 16px; font-size: 22px; }
+  body.settings-tab #panel h3 { font-size: 15px; }
+  body.settings-tab #panel p, body.settings-tab #setup { font-size: 13px; }
+  body.settings-tab #foot { font-size: 14px; }
   #hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
   .info { min-width: 0; }
   .info .time { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #in .info .time  { color: var(--in-text); }
+  #out .info .time { color: var(--out-text); }
+  .info .seat-tag, #seatNow { color: var(--seat-text); font-weight: 700; }
+  .info .lbl-in  { color: var(--in-text);  font-weight: 700; }
+  .info .lbl-out { color: var(--out-text); font-weight: 700; }
   .info .sub { font-size: 13px; color: var(--muted); }
   .info .sub b { color: var(--text); }
   .info .hint { font-size: 13px; color: var(--muted); }
@@ -342,6 +360,7 @@
     ["allowOther", "Let staff type initials not on the list (Yes / No)", "Yes"],
     ["seats", "Seat list; check-in asks for a seat. Blank uses the built-in room (1-59, 1T-12T). Type off to turn seats off", "1-59, 1T-12T"],
     ["seatField", "ID number of the form's own seat field, kept in step with moves", "14"],
+    ["plainText", "Yes removes the colored dots from the saved line", "Yes"],
     ["saveMode", "line = one line in this widget's column; columns or both = also fill separate fields", "both"],
     ["columns", "Which field gets which piece, as piece = field ID. Pieces: inTime, inBy, outTime, outBy, totalMin, seat, moved, allowedMin, overMin, notes, override, released", "inTime = 21; inBy = 22; outTime = 23; outBy = 24; totalMin = 25; seat = 26"],
     ["timeField", "Where allowed minutes come from; turns on time left and over-time", "other:Length of Test"],
@@ -353,6 +372,15 @@
     ["apiBase", "Only if your account uses a different Jotform API address", ""],
     ["debug", "Yes shows what each field returned, for setting up", "Yes"]
   ];
+  var isSettingsTab = /[?&]settingsTab=1(&|$)/.test(location.search);   // this page is the Settings tab
+  var remoteState = null;   // Settings tab only: what the widget that opened it reported
+  var settingsWin = null;   // widget only: the Settings tab it opened
+  var LOCAL_FILE = location.protocol === "file:" || location.origin === "null";   // opened from disk, for testing
+  var ORIGIN = LOCAL_FILE ? "*" : location.origin;
+  // Colored dots in front of each part of the saved line, so IN, OUT and SEAT stand out in Tables.
+  // Tables shows plain text only, so these are the only color it can carry. plainText = Yes turns them off.
+  var MARKS_ON = { in: "\ud83d\udfe2 ", out: "\ud83d\udd34 ", seat: "\ud83d\udd35 ", over: "\ud83d\udfe1 " };
+  var MARK = MARKS_ON;
   var formStaff = [];      // initials from the form's staffNames setting
   var noteField = "";      // field whose text is shown after the allowed time
   var noteText = "";
@@ -382,17 +410,17 @@
   //   IN: 12/14/2026 10:16 AM by JB | OUT: 12/14/2026 11:02 AM by RW | TOTAL: 46 min
   function buildValue() {
     var parts = [];
-    if (state.in)  parts.push("IN: "  + fmtDate(state.in.ts)  + " " + fmtTime(state.in.ts)  + " by " + state.in.by);
-    if (state.out) parts.push("OUT: " + fmtDate(state.out.ts) + " " + fmtTime(state.out.ts) + " by " + state.out.by);
+    if (state.in)  parts.push(MARK.in + "IN: "  + fmtDate(state.in.ts)  + " " + fmtTime(state.in.ts)  + " by " + state.in.by);
+    if (state.out) parts.push(MARK.out + "OUT: " + fmtDate(state.out.ts) + " " + fmtTime(state.out.ts) + " by " + state.out.by);
     if (state.in && state.out) parts.push("TOTAL: " + Math.max(0, minutesBetween(state.in.ts, state.out.ts)) + " min");
-    if (seat) parts.push("SEAT: " + seat);
+    if (seat) parts.push(MARK.seat + "SEAT: " + seat);
     if (moved) parts.push("MOVED: " + moved);
     if (override) parts.push("OVERRIDE: " + override);
     if (releasedLog.length) parts.push("RELEASED: " + releasedLog.join("; "));
     if (allowedMin) parts.push("ALLOWED: " + allowedMin + " min");
     if (noteText) parts.push(noteText);
     var over = overMinutes();
-    if (over > 0) parts.push("OVER: " + fmtDur(over));
+    if (over > 0) parts.push(MARK.over + "OVER: " + fmtDur(over));
     return parts.join(" | ");
   }
   // Minutes past the allowed time. Uses the check-out time once there is one, otherwise right now.
@@ -424,7 +452,7 @@
   function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); return true; } catch (e) { return false; } }
   function lastStaff() { return lsGet(LS_KEY); }
   function rememberStaff(n) { lsSet(LS_KEY, n); }
-  function extraStaff() { return parseStaff(lsGet(LS_EXTRA)); }
+  function extraStaff() { return remoteState ? remoteState.extras.slice() : parseStaff(lsGet(LS_EXTRA)); }
   function rebuildStaff() {
     staff = formStaff.slice();
     extraStaff().forEach(function (n) { if (staff.indexOf(n) === -1) staff.push(n); });
@@ -454,7 +482,7 @@
       else {
         var x = document.createElement("button");
         x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + n);
-        x.addEventListener("click", function () { removeExtra(n); renderChips(); renderPanel(); });
+        x.addEventListener("click", function () { act("remove", { n: n }); });
         chip.appendChild(x);
       }
       box.appendChild(chip);
@@ -489,40 +517,126 @@
     $("gear").setAttribute("aria-expanded", String(open));
     if (open) renderPanel(); else resize();
   }
-  function wirePanel() {
-    $("gear").addEventListener("click", function () { togglePanel($("panel").classList.contains("hidden")); });
-    $("setClose").addEventListener("click", function () { togglePanel(false); });
-    function add() {
-      var v = $("setNew").value;
-      if (!v.trim()) return;
-      if (!addExtra(v)) showError("This browser would not save on this device.");
-      $("setNew").value = "";
-      renderChips(); renderPanel();
+  // ---- Settings actions ------------------------------------------------------
+  // Each action resolves to an error message, or "" when it worked. They always run in
+  // the widget itself, because that is where this device's saved initials and key live.
+  function doAction(cmd, a) {
+    a = a || {};
+    if (cmd === "add") {
+      if (!String(a.v || "").trim()) return Promise.resolve("");
+      return Promise.resolve(addExtra(a.v) ? "" : "This browser would not save on this device.");
     }
+    if (cmd === "remove") { removeExtra(a.n); return Promise.resolve(""); }
+    if (cmd === "saveKey") {
+      var key = String(a.key || "").trim();
+      if (!key) return Promise.resolve("");
+      if (String(a.pin || "").length < 6) return Promise.resolve("Choose a PIN or passphrase of at least 6 characters.");
+      if (!subtle) return Promise.resolve("Encryption is not available here.");
+      return encryptKey(key, a.pin).then(function (blob) {
+        if (!lsSet(LS_API, blob)) return "This browser would not save the key on this device.";
+        keyUnlocked(key);
+        return "";
+      }).catch(function () { return "Could not encrypt the key in this browser."; });
+    }
+    if (cmd === "unlock") {
+      if (!a.pin) return Promise.resolve("");
+      return decryptKey(lsGet(LS_API), a.pin).then(function (k) { keyUnlocked(k); return ""; })
+        .catch(function () { return "Wrong PIN."; });
+    }
+    if (cmd === "lock") { keyLocked(); return Promise.resolve(""); }
+    if (cmd === "removeKey") { lsSet(LS_API, ""); keyLocked(); return Promise.resolve(""); }
+    return Promise.resolve("");
+  }
+  // From the Settings tab the action is sent to the widget; inside the widget it runs directly.
+  function act(cmd, a) {
+    if (isSettingsTab) {
+      try { window.opener.postMessage({ ss: "cmd", cmd: cmd, a: a || {} }, ORIGIN); }
+      catch (e) { showError("Could not reach the widget. Go back to it and click Settings again."); }
+      return;
+    }
+    doAction(cmd, a).then(function (err) {
+      renderChips(); renderPanel(); render();
+      if (err) showError(err);
+    });
+  }
+
+  // ---- Settings in its own tab ---------------------------------------------------
+  // The Settings button opens this same file in a new tab, so the widget does not grow
+  // inside the form or table. The tab is only a screen: it asks the widget for the current
+  // settings and sends every change back to it.
+  function openSettings() {
+    var w = null;
+    try { w = window.open(location.href.split(/[?#]/)[0] + "?settingsTab=1", "seatstampSettings"); } catch (e) {}
+    if (!w) { togglePanel($("panel").classList.contains("hidden")); return; }   // pop-ups blocked: use the panel inside the widget
+    settingsWin = w;
+  }
+  function sendState(err) {
+    if (!settingsWin) return;
+    try {
+      settingsWin.postMessage({
+        ss: "state", err: err || "", staff: staff, formStaff: formStaff, extras: extraStaff(),
+        hasKey: hasStoredKey(), unlocked: !!lookup.key, keyTail: lookup.key ? lookup.key.slice(-4) : "",
+        unlockedUntil: unlockedUntil, formSettings: formSettings
+      }, ORIGIN);
+    } catch (e) {}
+  }
+  function onMessage(e) {
+    var d = e.data;
+    if (!d || !d.ss || (!LOCAL_FILE && e.origin !== location.origin)) return;
+    if (isSettingsTab) {
+      if (e.source !== window.opener || d.ss !== "state") return;
+      remoteState = { extras: d.extras || [], hasKey: !!d.hasKey };
+      staff = d.staff || []; formStaff = d.formStaff || [];
+      lookup.key = d.unlocked ? "····" + (d.keyTail || "") : "";
+      unlockedUntil = d.unlockedUntil || 0;
+      formSettings = d.formSettings || {};
+      renderPanel();
+      if (d.err) showError(d.err); else { $("foot").textContent = "Changes save to the widget as you make them."; $("foot").className = ""; }
+      return;
+    }
+    if (!settingsWin || e.source !== settingsWin) return;
+    if (d.ss === "hello") sendState("");
+    else if (d.ss === "cmd") doAction(d.cmd, d.a).then(function (err) { renderChips(); render(); sendState(err); });
+  }
+  function bootSettingsTab() {
+    document.body.classList.add("settings-tab");
+    document.title = "SeatStamp settings";
+    var h = document.createElement("h1"); h.textContent = "SeatStamp settings";
+    $("panel").insertBefore(h, $("panel").firstChild);
+    $("panel").classList.remove("hidden");
+    $("setClose").textContent = "Close this tab";
+    if (!window.opener) {
+      showError("Open Settings from the SeatStamp widget on a form or table. This page only works when it is opened from there.");
+      return;
+    }
+    var tries = 0, ask = setInterval(function () {
+      if (remoteState) { clearInterval(ask); return; }
+      if (++tries > 24) { clearInterval(ask); showError("Could not reach the widget that opened this tab. Go back to it and click Settings again."); return; }
+      try { window.opener.postMessage({ ss: "hello" }, ORIGIN); } catch (e) {}
+    }, 250);
+    setInterval(function () {
+      if (remoteState && (!window.opener || window.opener.closed))
+        showError("The widget that opened this tab was closed, so changes can no longer be saved. Open the form or the table cell again and click Settings.");
+    }, 1500);
+  }
+
+  function wirePanel() {
+    window.addEventListener("message", onMessage);
+    $("gear").addEventListener("click", openSettings);
+    $("setClose").addEventListener("click", function () { if (isSettingsTab) window.close(); else togglePanel(false); });
+    function add() { var v = $("setNew").value; $("setNew").value = ""; act("add", { v: v }); }
     $("setAdd").addEventListener("click", add);
     $("setNew").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); add(); } });
     $("keySave").addEventListener("click", function () {
-      var key = $("setKey").value.trim(), pin = $("setPin").value;
-      if (!key) return;
-      if (pin.length < 6) { showError("Choose a PIN or passphrase of at least 6 characters."); return; }
-      encryptKey(key, pin).then(function (blob) {
-        if (!lsSet(LS_API, blob)) { showError("This browser would not save the key on this device."); return; }
-        $("setKey").value = ""; $("setPin").value = "";
-        keyUnlocked(key);
-      }).catch(function () { showError("Could not encrypt the key in this browser."); });
+      var key = $("setKey").value, pin = $("setPin").value;
+      if (pin.length >= 6) { $("setKey").value = ""; $("setPin").value = ""; }
+      act("saveKey", { key: key, pin: pin });
     });
-    function unlock() {
-      var pin = $("unlockPin").value;
-      if (!pin) return;
-      decryptKey(lsGet(LS_API), pin).then(function (key) {
-        $("unlockPin").value = "";
-        keyUnlocked(key);
-      }).catch(function () { showError("Wrong PIN."); });
-    }
+    function unlock() { var pin = $("unlockPin").value; $("unlockPin").value = ""; act("unlock", { pin: pin }); }
     $("keyUnlock").addEventListener("click", unlock);
     $("unlockPin").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); unlock(); } });
-    $("keyLock").addEventListener("click", function () { keyLocked(); });
-    $("keyRemove").addEventListener("click", function () { lsSet(LS_API, ""); keyLocked(); });
+    $("keyLock").addEventListener("click", function () { act("lock"); });
+    $("keyRemove").addEventListener("click", function () { act("removeKey"); });
   }
 
   // ---- API key protection --------------------------------------------------
@@ -537,6 +651,7 @@
   function text(buf) { return new TextDecoder().decode(buf); }
 
   function hasStoredKey() {
+    if (remoteState) return remoteState.hasKey;
     try { return JSON.parse(lsGet(LS_API)).v === 2; } catch (e) { return false; }
   }
   function pinKey(pin, salt) {
@@ -779,10 +894,10 @@
   }
   // Their saved line with the new seat: SEAT is replaced (or added after IN) and MOVED is logged.
   function withSeat(val, from, to, now, by) {
-    var parts = String(val).split(/\s*\|\s*/).filter(function (x) { return !/^MOVED:/i.test(x); });
+    var parts = String(val).split(/\s*\|\s*/).filter(function (x) { return !/^\W*MOVED:/i.test(x); });
     var at = -1, inAt = 0;
-    parts.forEach(function (x, k) { if (/^SEAT:/i.test(x)) at = k; if (/^IN:/i.test(x)) inAt = k; });
-    if (at === -1) { at = inAt + 1; parts.splice(at, 0, "SEAT: " + to); } else parts[at] = "SEAT: " + to;
+    parts.forEach(function (x, k) { if (/^\W*SEAT:/i.test(x)) at = k; if (/^\W*IN:/i.test(x)) inAt = k; });
+    if (at === -1) { at = inAt + 1; parts.splice(at, 0, MARK.seat + "SEAT: " + to); } else parts[at] = MARK.seat + "SEAT: " + to;
     parts.splice(at + 1, 0, "MOVED: " + from + " to " + to + " at " + fmtTime(now) + " by " + by);
     return parts.join(" | ");
   }
@@ -821,13 +936,13 @@
   // Adds a check-out to another student's saved line: OUT and TOTAL go right after IN.
   function withCheckOut(val, now, by) {
     var i = parseSide(val, "IN");
-    var parts = String(val).split(/\s*\|\s*/).filter(function (x) { return !/^(OUT|TOTAL|OVER):/i.test(x); });
+    var parts = String(val).split(/\s*\|\s*/).filter(function (x) { return !/^\W*(OUT|TOTAL|OVER):/i.test(x); });
     var mins = Math.max(0, minutesBetween(i.ts, now));
     var at = 0;
-    parts.forEach(function (x, k) { if (/^IN:/i.test(x)) at = k; });
-    parts.splice(at + 1, 0, "OUT: " + fmtDate(now) + " " + fmtTime(now) + " by " + by, "TOTAL: " + mins + " min");
+    parts.forEach(function (x, k) { if (/^\W*IN:/i.test(x)) at = k; });
+    parts.splice(at + 1, 0, MARK.out + "OUT: " + fmtDate(now) + " " + fmtTime(now) + " by " + by, "TOTAL: " + mins + " min");
     var al = /ALLOWED:\s*(\d+)/i.exec(val);
-    if (al && mins > +al[1]) parts.push("OVER: " + fmtDur(mins - al[1]));
+    if (al && mins > +al[1]) parts.push(MARK.over + "OVER: " + fmtDur(mins - al[1]));
     return parts.join(" | ");
   }
   // Checks out the student whose entry still holds this seat, by saving a check-out on
@@ -1396,11 +1511,15 @@
       info.appendChild(hint);
       return;
     }
-    var t = document.createElement("div"); t.className = "time"; t.textContent = fmtTime(s.ts);
+    var t = document.createElement("div"); t.className = "time"; t.textContent = (side === "in" ? "IN " : "OUT ") + fmtTime(s.ts);
     var sub = document.createElement("div"); sub.className = "sub";
     sub.appendChild(document.createTextNode(fmtDate(s.ts) + " · by "));
     var b = document.createElement("b"); b.textContent = s.by; sub.appendChild(b);
-    if (seat) sub.appendChild(document.createTextNode(" · " + seatLabel(seat)));
+    if (seat) {
+      sub.appendChild(document.createTextNode(" · "));
+      var st = document.createElement("span"); st.className = "seat-tag"; st.textContent = seatLabel(seat);
+      sub.appendChild(st);
+    }
     info.appendChild(t); info.appendChild(sub);
   }
 
@@ -1587,6 +1706,7 @@
 
   function start(settings, existingValue) {
     formSettings = settings || {};
+    MARK = /^yes$/i.test(String(settings.plainText || "").trim()) ? { in: "", out: "", seat: "", over: "" } : MARKS_ON;
     var sm = String(settings.saveMode || "").trim().toLowerCase();
     saveMode = sm === "columns" || sm === "both" ? sm : "line";
     colMap = parseCols(settings.columns);
@@ -1633,7 +1753,9 @@
   wire();
   wirePanel();
   wireSeats();
-  if (inJotform) {
+  if (isSettingsTab) {
+    bootSettingsTab();
+  } else if (inJotform) {
     JFCustomWidget.subscribe("ready", function (data) {
       var settings = {};
       try { settings = JFCustomWidget.getWidgetSettings() || {}; } catch (e) {}
