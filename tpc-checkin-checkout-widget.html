@@ -14,14 +14,13 @@
     --amber: #c98a00; --amber-soft: #fff6dd;
     --in-text: #137a3f; --out-text: #c42626; --seat-text: #1d4ed8;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --card: #1e242e; --line: #3a4352; --text: #eef1f5; --muted: #a3adbb;
-      --green: #35c476; --green-soft: #17352a; --red: #f06060; --red-soft: #3b1d1d;
-      --chip: #2a323f; --chip-on: #eef1f5; --chip-on-text: #10151c;
-      --amber: #e0a92a; --amber-soft: #3a2f12;
-      --in-text: #4ade80; --out-text: #f87171; --seat-text: #7fb0ff;
-    }
+  /* Dark colors. The script sets data-theme from the theme setting; auto follows the computer. */
+  :root[data-theme="dark"] {
+    --card: #1e242e; --line: #3a4352; --text: #eef1f5; --muted: #a3adbb;
+    --green: #35c476; --green-soft: #17352a; --red: #f06060; --red-soft: #3b1d1d;
+    --chip: #2a323f; --chip-on: #eef1f5; --chip-on-text: #10151c;
+    --amber: #e0a92a; --amber-soft: #3a2f12;
+    --in-text: #4ade80; --out-text: #f87171; --seat-text: #7fb0ff;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: transparent; }
@@ -45,6 +44,7 @@
   #panel h3 { margin: 0 0 4px; font-size: 13px; }
   #panel p { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   #panel .line { display: flex; gap: 6px; margin-bottom: 8px; }
+  #panel select { padding: 8px 10px; font-family: inherit; font-size: 14px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   #panel input { flex: 1; min-width: 0; padding: 8px 10px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   #panel button { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; }
   #panel hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
@@ -122,6 +122,16 @@
   .menu button.x { padding: 9px 11px; }
   @keyframes slideOut { from { opacity: 0; transform: translateX(-36px) scale(.6); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .menu button { animation: none; } }
+  /* Inside the Jotform Tables pop-up (anything narrower than a form): keep the widget short and
+     scroll inside it, so the pop-up never grows off the top or bottom of the screen. */
+  @media (max-width: 599px) {
+    #wrap { max-height: 380px; overflow-y: auto; overscroll-behavior: contain; }
+    #seatTabs { display: none; }            /* the room map needs a wide space; the number grid is used here */
+    #seatGrid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+    #seatGrid button { min-height: 38px; }
+    #seatPick .line { flex-wrap: wrap; }
+  }
+  body.settings-tab #wrap { max-height: none; overflow: visible; }
   /* Compact layout for the narrow pop-up Jotform Tables opens when a cell is double-clicked */
   @media (max-width: 340px) {
     #wrap { padding: 8px; border-radius: 10px; }
@@ -135,8 +145,9 @@
     .info .time { font-size: 15px; }
     .info .sub, .info .hint { font-size: 12px; }
     .menu button { padding: 7px 9px; font-size: 12px; }
-    #hint { display: none; }
-    #foot { margin-top: 6px; font-size: 12px; }
+    #hint { font-size: 11px; padding: 4px 6px; }
+    #footBox { margin-top: 6px; padding: 6px 8px; }
+    #foot { font-size: 12px; }
     #seatRow { margin-top: 8px; padding-top: 8px; }
     #seatNow { font-size: 14px; }
     #seatTabs { display: none; }            /* the room map is too wide here; the number grid is used */
@@ -148,16 +159,16 @@
   }
   /* Settings opened in its own browser tab */
   body.settings-tab { background: #f4f6f9; }
-  @media (prefers-color-scheme: dark) { body.settings-tab { background: #12161c; } }
+  :root[data-theme="dark"] body.settings-tab { background: #12161c; }
   body.settings-tab #wrap { max-width: 760px; margin: 28px auto; padding: 24px; }
   body.settings-tab .head, body.settings-tab #chips, body.settings-tab #rows,
-  body.settings-tab #seatRow, body.settings-tab #hint, body.settings-tab #debug { display: none !important; }
+  body.settings-tab #seatRow, body.settings-tab #stampRow, body.settings-tab #infoBox, body.settings-tab #hint, body.settings-tab #debug { display: none !important; }
   body.settings-tab #panel { border: 0; padding: 0; margin: 0; }
   body.settings-tab #panel h1 { margin: 0 0 16px; font-size: 22px; }
   body.settings-tab #panel h3 { font-size: 15px; }
   body.settings-tab #panel p, body.settings-tab #setup { font-size: 13px; }
   body.settings-tab #foot { font-size: 14px; }
-  #hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  #hint { margin: 0 0 8px; padding: 5px 8px; font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 6px; }
   .info { min-width: 0; }
   .info .time { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #in .info .time  { color: var(--in-text); }
@@ -190,7 +201,18 @@
   .alert .actions .ok { background: var(--red); border-color: var(--red); color: #fff; }
   #debug { margin-top: 6px; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-  #foot { margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 18px; }
+  #stampRow { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  #stampRow button { font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--text); cursor: pointer; }
+  #stampRow button.on { background: transparent; border-color: var(--in-text); color: var(--in-text); }
+  #stampRow button.warn { border-color: var(--out-text); color: var(--out-text); background: transparent; }
+  #stampRow button:focus-visible { outline: 2px solid var(--seat-text); outline-offset: 2px; }
+  #infoBox { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+  #infoBox .item { overflow-wrap: anywhere; }
+  #infoBox .item b { font-weight: 600; color: var(--muted); }
+  #infoBox .yes { color: var(--in-text); font-weight: 700; }
+  #infoBox .no { color: var(--muted); }
+  #footBox { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  #foot { font-size: 13px; color: var(--muted); }
   #foot.err { color: var(--red); font-weight: 600; }
   .hidden { display: none !important; }
   :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -198,6 +220,7 @@
 </head>
 <body>
 <div id="wrap">
+  <div id="hint"><b>Note:</b> Double-click the IN or OUT dot for edit and seat options.</div>
   <div class="head">
     <div class="label" id="chipsLabel">Staff</div>
     <button type="button" id="gear" aria-expanded="false" aria-controls="panel">Settings</button>
@@ -211,6 +234,17 @@
     <div class="line">
       <input type="text" id="setNew" maxlength="12" placeholder="Add initials" autocomplete="off" aria-label="Add initials">
       <button type="button" id="setAdd">Add</button>
+    </div>
+    <hr>
+    <h3><label for="setTheme">Theme on this device</label></h3>
+    <p id="themeState"></p>
+    <div class="line">
+      <select id="setTheme">
+        <option value="">Use the form's setting</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="auto">Match this computer</option>
+      </select>
     </div>
     <hr>
     <h3>Jotform API key (for the other-form lookup)</h3>
@@ -313,9 +347,12 @@
     </div>
   </div>
 
-  <div id="hint">Double-click the IN or OUT dot for edit and seat options.</div>
-  <div id="foot"></div>
-  <div id="debug" class="hidden"></div>
+  <div id="stampRow" class="hidden"></div>
+  <div id="infoBox" class="hidden" aria-live="polite"></div>
+  <div id="footBox" class="hidden">
+    <div id="foot"></div>
+    <div id="debug" class="hidden"></div>
+  </div>
 </div>
 
 <script>
@@ -334,13 +371,18 @@
   var timeField = "";      // form field that holds the allowed minutes
   var allowedMin = null;   // number read from timeField, or null
   var lookup = { key: "", form: "", base: "https://api.jotform.com", pairs: [] };  // other-form lookup
-  var subsCache = null, subsAt = 0;   // submissions pulled from the other form
-  var matched = null;                 // the other form's submission that matches this student
-  var lookupTried = false;
+  // The two forms the widget can read besides its own fields. Each is set by its form ID in the settings.
+  //   exam    = the instructor exam form (the older name "other" still works)
+  //   student = the student form; blank, or the form this widget is on, reads this form's own fields
+  var SRC = {
+    exam:    { name: "Instructor exam form", form: "", pairs: [], cache: null, at: 0, matched: null, tried: false },
+    student: { name: "Student form",         form: "", pairs: [], cache: null, at: 0, matched: null, tried: false }
+  };
   var busy = null;                    // "in" | "out" while the widget is looking things up
   var debugOn = false;
   var debugLines = [];
   var seats = [];          // seat list from the "seats" setting, e.g. 1-60
+  var nameField = "";      // optional field on this form holding the student's name, shown only in the taken-seat question
   var seatField = "";      // optional field on this form that also holds the seat
   var seat = "", moved = "";
   var occupied = {};       // seats in use by other checked-in students
@@ -360,14 +402,20 @@
     ["allowOther", "Let staff type initials not on the list (Yes / No)", "Yes"],
     ["seats", "Seat list; check-in asks for a seat. Blank uses the built-in room (1-59, 1T-12T). Type off to turn seats off", "1-59, 1T-12T"],
     ["seatField", "ID number of the form's own seat field, kept in step with moves", "14"],
+    ["nameField", "ID number of this form's student name field. With it, a taken seat's question names who is sitting there (needs a key saved above). Names are never put on the seat map or in the saved line", "3"],
+    ["theme", "Colors for everyone: light, dark, or auto (match each computer). Each device can override it under Theme on this device", "light"],
     ["plainText", "Yes removes the colored dots from the saved line", "Yes"],
     ["saveMode", "line = one line in this widget's column; columns or both = also fill separate fields", "both"],
     ["columns", "Which field gets which piece, as piece = field ID. Pieces: inTime, inBy, outTime, outBy, totalMin, seat, moved, allowedMin, overMin, notes, override, released", "inTime = 21; inBy = 22; outTime = 23; outBy = 24; totalMin = 25; seat = 26"],
-    ["timeField", "Where allowed minutes come from; turns on time left and over-time", "other:Length of Test"],
-    ["notesField", "Text shown after the allowed time", "other:Instructions"],
-    ["outRules", "Reminders when the red dot is tapped: field | text to find | message", "other:Instructions | Collect Notes | Collect the student's notes"],
-    ["lookupFormId", "ID of the other form to read (needs a key saved above)", "2412345678"],
-    ["lookupMatch", "How a student is matched to that form: field here = field there", "8 = CRN"],
+    ["timeField", "Where allowed minutes come from; turns on time left and over-time", "exam:Length of Test"],
+    ["notesField", "Text shown after the allowed time", "exam:Instructions"],
+    ["stampButtons", "Extra stamp buttons that save a time and initials without checking in. Names separated by commas", "Printed"],
+    ["infoLines", "Extra lines to show: label | field | style. Styles: check (green checkmark when the field says yes), check: text (green when the field contains that text), minutes (shown as hours and minutes), or blank for plain text", "Printed | exam:Exam Printed | check; Instructor | exam:Instructor Name; Time | exam:Length of Test | minutes"],
+    ["outRules", "Reminders when the red dot is tapped: field | text to find | message", "exam:Instructions | Collect Notes | Collect the student's notes"],
+    ["examFormId", "Instructor exam form: its form ID or link. Read with exam: in front of a field name (needs a key saved above)", "2412345678"],
+    ["examMatch", "How an entry here is matched to the exam form: field here = field there", "8 = CRN"],
+    ["studentFormId", "Student form: its form ID or link. Read with student: in front of a field name. Blank means the form this widget is on", "2498765432"],
+    ["studentMatch", "How an entry here is matched to the student form: field here = field there. Not needed when the widget is on the student form", "5 = Student ID"],
     ["unlockHours", "How long the key stays unlocked after the PIN", "8"],
     ["apiBase", "Only if your account uses a different Jotform API address", ""],
     ["debug", "Yes shows what each field returned, for setting up", "Yes"]
@@ -384,6 +432,14 @@
   var formStaff = [];      // initials from the form's staffNames setting
   var noteField = "";      // field whose text is shown after the allowed time
   var noteText = "";
+  var stampNames = [];     // buttons from the stampButtons setting, e.g. ["Printed"]
+  var stamps = {};         // name -> { ts, by } once pressed; saved without needing a check-in
+  var stampAsk = "";       // name of the stamp being asked about for removal
+  var infoLines = [];      // [{ label, field, style, find }] extra lines shown from this form or the other form
+  var infoVals = [];       // what each line's field returned
+  var LS_THEME = "tpcWidgetTheme";
+  var formTheme = "auto";  // from the form's theme setting
+  var darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   var LS_KEY = "tpcWidgetLastStaff", LS_EXTRA = "tpcWidgetExtraStaff", LS_API = "tpcWidgetApiKey";
   var inJotform = window.self !== window.top && typeof JFCustomWidget !== "undefined";
 
@@ -419,6 +475,13 @@
     if (releasedLog.length) parts.push("RELEASED: " + releasedLog.join("; "));
     if (allowedMin) parts.push("ALLOWED: " + allowedMin + " min");
     if (noteText) parts.push(noteText);
+    stampNames.forEach(function (n) {
+      var st = stamps[n];
+      if (st) parts.push((MARK.in ? "\u2705 " : "") + n.toUpperCase() + ": " + fmtDate(st.ts) + " " + fmtTime(st.ts) + " by " + st.by);
+    });
+    infoLines.forEach(function (ln, i) {      // only checkmarks that are on go into the saved line
+      if (ln.style === "check" && !stamps[stampKey(ln.label)] && infoOn(ln, infoVals[i])) parts.push((MARK.in ? "\u2705 " : "") + ln.label.toUpperCase());
+    });
     var over = overMinutes();
     if (over > 0) parts.push(MARK.over + "OVER: " + fmtDur(over));
     return parts.join(" | ");
@@ -473,6 +536,8 @@
 
   // ---- Settings panel (this device only) ----------------------------------
   function renderPanel() {
+    $("setTheme").value = themePref();
+    $("themeState").textContent = "The form is set to " + (formTheme === "auto" ? "auto (match each computer)" : formTheme) + ". Pick a theme here to use something different on this device only.";
     var box = $("setList"), extras = extraStaff();
     box.innerHTML = "";
     staff.forEach(function (n) {
@@ -520,8 +585,27 @@
   // ---- Settings actions ------------------------------------------------------
   // Each action resolves to an error message, or "" when it worked. They always run in
   // the widget itself, because that is where this device's saved initials and key live.
+  // ---- Theme --------------------------------------------------------------
+  function themeWord(v) { v = String(v || "").trim().toLowerCase(); return v === "light" || v === "dark" || v === "auto" ? v : ""; }
+  function themePref() { return remoteState ? remoteState.themePref : themeWord(lsGet(LS_THEME)); }   // this device's choice, or ""
+  function applyTheme() {
+    var t = themePref() || formTheme;
+    if (t === "auto") t = darkQuery && darkQuery.matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  }
+  if (darkQuery) {
+    var onScheme = function () { applyTheme(); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener("change", onScheme); else if (darkQuery.addListener) darkQuery.addListener(onScheme);
+  }
+
   function doAction(cmd, a) {
     a = a || {};
+    if (cmd === "theme") {
+      var tv = themeWord(a.v);
+      if (!lsSet(LS_THEME, tv) && tv) return Promise.resolve("This browser would not save on this device.");
+      applyTheme();
+      return Promise.resolve("");
+    }
     if (cmd === "add") {
       if (!String(a.v || "").trim()) return Promise.resolve("");
       return Promise.resolve(addExtra(a.v) ? "" : "This browser would not save on this device.");
@@ -576,7 +660,7 @@
       settingsWin.postMessage({
         ss: "state", err: err || "", staff: staff, formStaff: formStaff, extras: extraStaff(),
         hasKey: hasStoredKey(), unlocked: !!lookup.key, keyTail: lookup.key ? lookup.key.slice(-4) : "",
-        unlockedUntil: unlockedUntil, formSettings: formSettings
+        unlockedUntil: unlockedUntil, formSettings: formSettings, themePref: themePref(), formTheme: formTheme
       }, ORIGIN);
     } catch (e) {}
   }
@@ -585,7 +669,9 @@
     if (!d || !d.ss || (!LOCAL_FILE && e.origin !== location.origin)) return;
     if (isSettingsTab) {
       if (e.source !== window.opener || d.ss !== "state") return;
-      remoteState = { extras: d.extras || [], hasKey: !!d.hasKey };
+      remoteState = { extras: d.extras || [], hasKey: !!d.hasKey, themePref: themeWord(d.themePref) };
+      formTheme = themeWord(d.formTheme) || "auto";
+      applyTheme();
       staff = d.staff || []; formStaff = d.formStaff || [];
       lookup.key = d.unlocked ? "····" + (d.keyTail || "") : "";
       unlockedUntil = d.unlockedUntil || 0;
@@ -626,6 +712,7 @@
     $("setClose").addEventListener("click", function () { if (isSettingsTab) window.close(); else togglePanel(false); });
     function add() { var v = $("setNew").value; $("setNew").value = ""; act("add", { v: v }); }
     $("setAdd").addEventListener("click", add);
+    $("setTheme").addEventListener("change", function () { act("theme", { v: $("setTheme").value }); });
     $("setNew").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); add(); } });
     $("keySave").addEventListener("click", function () {
       var key = $("setKey").value, pin = $("setPin").value;
@@ -706,13 +793,13 @@
     return idb("readwrite", function (st) { return st.delete("session"); }).catch(function () {});
   }
   function keyUnlocked(key) {
-    lookup.key = key; subsCache = null;
+    lookup.key = key; clearSources();
     sessionSave(key);
     renderPanel();
     prepare(function () { render(); push(); });
   }
   function keyLocked() {
-    lookup.key = ""; unlockedUntil = 0; subsCache = null; matched = null; lookupTried = false; occupied = {};
+    lookup.key = ""; unlockedUntil = 0; clearSources(); occupied = {};
     sessionClear();
     renderPanel(); render();
   }
@@ -733,7 +820,7 @@
   // Seats held by other students who are checked in today and not yet checked out.
   // Needs an unlocked key on this device; without one the list is simply unknown.
   function fetchOccupied(cb) {
-    if (!inJotform) { setTimeout(function () { var demo = { "3": { left: null }, "7": { left: 8 }, "12": { left: 45 }, "46": { left: -5 }, "9T": { left: 30 }, "2T": { left: 4 } };
+    if (!inJotform) { setTimeout(function () { var demo = { "3": { left: null, who: ["Sample Student A, in 1:05 PM"] }, "7": { left: 8, who: ["Sample Student B, in 2:10 PM"] }, "12": { left: 45, who: ["Sample Student C, in 3:20 PM"] }, "46": { left: -5 }, "9T": { left: 30 }, "2T": { left: 4 } };
       Object.keys(localReleases()).forEach(function (k) { delete demo[k]; });
       Object.keys(previewMoves).forEach(function (k) { if (demo[k]) { demo[previewMoves[k]] = demo[k]; delete demo[k]; } });
       cb(demo, true); }, 500); return; }
@@ -763,8 +850,10 @@
         // Minutes left for that student, when their allowed time was saved with the check-in.
         var al = /ALLOWED:\s*(\d+)/i.exec(val);
         var left = al ? +al[1] - minutesBetween(i.ts, new Date()) : null;
-        if (occ[st]) { occ[st].n++; occ[st].subs.push({ id: sub.id, val: val }); if (left !== null && (occ[st].left === null || left > occ[st].left)) occ[st].left = left; }
-        else occ[st] = { left: left, n: 1, subs: [{ id: sub.id, val: val }] };   // n counts how many checked-in students claim this seat
+        var nm = nameField ? answerText(sub, nameField).replace(/\s+/g, " ").slice(0, 60) : "";
+        var who = (nm || "Name not found") + ", in " + fmtTime(i.ts);
+        if (occ[st]) { occ[st].n++; occ[st].subs.push({ id: sub.id, val: val }); if (nameField) occ[st].who.push(who); if (left !== null && (occ[st].left === null || left > occ[st].left)) occ[st].left = left; }
+        else occ[st] = { left: left, n: 1, subs: [{ id: sub.id, val: val }], who: nameField ? [who] : [] };   // n counts how many checked-in students claim this seat
       });
       log("seat check: " + Object.keys(occ).length + " seats in use");
       cb(occ, true);
@@ -871,9 +960,14 @@
       btn.addEventListener(ev, function () { clearTimeout(hold); });
     });
   }
+  // " by Jane Doe, in 2:35 PM" for the taken-seat questions. Empty unless nameField is set and the key is unlocked.
+  function whoAt(n) {
+    var o = occupied[n];
+    return o && o.who && o.who.length ? " by " + o.who.join(" and ") : "";
+  }
   function askRelease(n) {
     pendingRelease = n;
-    seatAsk(seatLabel(n) + " shows as taken. What do you want to do?",
+    seatAsk(seatLabel(n) + " shows as taken" + whoAt(n) + ". What do you want to do?",
       [["Release seat", function () { pendingRelease = n; doRelease(); }],
        ["Check out student previously sitting here", function () { checkOutOther(n); }],
        ["Move student to updated seat", function () { startMoveOther(n); }],
@@ -923,7 +1017,7 @@
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.responseCode === 200, j: j }; }); })
       .then(function (res) {
         if (!res.ok) {
-          log("move other: " + (res.j && res.j.message));
+          log("move exam: " + (res.j && res.j.message));
           seatMsg("Could not move that student (" + ((res.j && res.j.message) || "not allowed") + "). The saved key may be read-only. Open their entry instead.", true);
           return;
         }
@@ -966,7 +1060,7 @@
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.responseCode === 200, j: j }; }); })
       .then(function (res) {
         if (!res.ok) {
-          log("check out other: " + (res.j && res.j.message));
+          log("check out exam: " + (res.j && res.j.message));
           seatMsg("Could not check that student out (" + ((res.j && res.j.message) || "not allowed") + "). The saved key may be read-only. Open their entry instead.", true);
           return;
         }
@@ -1045,7 +1139,7 @@
     resize();
   }
   function seatTab() {
-    if (window.innerWidth <= 340) return "grid";      // narrow pop-up in Jotform Tables
+    if (window.innerWidth < 600) return "grid";       // pop-up in Jotform Tables: too narrow for the room map
     return lsGet("tpcWidgetSeatTab") === "grid" ? "grid" : "map";
   }
 
@@ -1058,6 +1152,7 @@
     seatMsg("Checking seats…");
     $("seatType").focus();
     loadSeatMap(true);
+    try { $("seatPick").scrollIntoView({ block: "start" }); } catch (e) {}
     clearInterval(seatTimer);
     seatTimer = setInterval(function () { loadSeatMap(false); }, 30000);   // keeps the map live while it is open
   }
@@ -1090,7 +1185,7 @@
     if (movingOther) { finishMoveOther(n); return; }
     if (occupied[n] && n !== seat && !force) {
       var o = occupied[n];
-      seatAsk(seatLabel(n) + " shows as taken" + (o.left !== null ? (o.left > 0 ? " (" + o.left + " min left)" : " (over time)") : "") + ". Use it anyway?",
+      seatAsk(seatLabel(n) + " shows as taken" + whoAt(n) + (o.left !== null ? (o.left > 0 ? " (" + o.left + " min left)" : " (over time)") : "") + ". Use it anyway?",
         [["Use " + seatLabel(n) + " anyway", function () { chooseSeat(n, true); }], ["Pick another", null]]);
       return;
     }
@@ -1298,13 +1393,24 @@
   }
 
   // ---- Reading another form (for example the instructor's exam form) -----
-  // Settings: apiKey, lookupFormId, lookupMatch ("field on this form = field on other form").
+  // Settings: examFormId, examMatch, studentFormId, studentMatch ("field on this form = field on other form").
   // A field on the other form can be its label, unique name or question number.
-  var PREVIEW_SUB = { answers: {
+  var PREVIEW_SUBS = { exam: { answers: {
     "3": { name: "lengthOfTest", text: "Length of Test", answer: "120" },
-    "4": { name: "instructions", text: "Instructions", answer: "Open book. Collect Notes and scratch paper at the end." }
-  } };
-  function lookupOn() { return !inJotform || (lookup.key && lookup.form && lookup.pairs.length); }
+    "4": { name: "instructions", text: "Instructions", answer: "Open book. Collect Notes and scratch paper at the end." },
+    "5": { name: "examPrinted", text: "Exam Printed", answer: "Yes" },
+    "6": { name: "instructorName", text: "Instructor Name", answer: "Sample Instructor" }
+  } }, student: { answers: {
+    "3": { name: "studentId", text: "Student ID", answer: "0001234" },
+    "4": { name: "course", text: "Course", answer: "MATH 96" }
+  } } };
+  function clearSources() {
+    Object.keys(SRC).forEach(function (k) { SRC[k].cache = null; SRC[k].matched = null; SRC[k].tried = false; });
+  }
+  // A source is read through the API only when it is a different form from the one this widget is on.
+  function srcRemote(src) { return !!src.form && src.form !== myFormId; }
+  function srcOn(src) { return !inJotform || (srcRemote(src) && !!lookup.key && src.pairs.length > 0); }
+  function lookupOn() { return srcOn(SRC.exam); }
   function norm(v) { return String(v == null ? "" : v).trim().toLowerCase(); }
 
   function answerText(sub, ref) {
@@ -1320,52 +1426,59 @@
     return found;
   }
 
-  function fetchSubs(cb) {
-    if (subsCache && Date.now() - subsAt < 60000) { cb(subsCache); return; }
-    var url = lookup.base.replace(/\/+$/, "") + "/form/" + encodeURIComponent(lookup.form) +
+  function fetchSubs(src, cb) {
+    if (src.cache && Date.now() - src.at < 60000) { cb(src.cache); return; }
+    var url = lookup.base.replace(/\/+$/, "") + "/form/" + encodeURIComponent(src.form) +
       "/submissions?limit=1000&orderby=created_at&apiKey=" + encodeURIComponent(lookup.key);
     fetch(url).then(function (r) { return r.json(); }).then(function (j) {
-      if (!Array.isArray(j.content)) { log("other form: " + (j.message || "no submissions returned")); cb([]); return; }
-      subsCache = j.content.filter(function (x) { return x.status !== "DELETED"; });
-      subsAt = Date.now();
-      log("other form: " + subsCache.length + " submissions loaded");
-      cb(subsCache);
-    }).catch(function (e) { log("other form: could not load (" + e.message + ")"); cb([]); });
+      if (!Array.isArray(j.content)) { log(src.name + ": " + (j.message || "no submissions returned")); cb([]); return; }
+      src.cache = j.content.filter(function (x) { return x.status !== "DELETED"; });
+      src.at = Date.now();
+      log(src.name + ": " + src.cache.length + " submissions loaded");
+      cb(src.cache);
+    }).catch(function (e) { log(src.name + ": could not load (" + e.message + ")"); cb([]); });
   }
 
-  // Finds the newest submission on the other form whose fields match this form's fields.
-  function refreshMatch(cb) {
-    if (!lookupOn()) { cb(); return; }
-    if (!inJotform) { setTimeout(function () { matched = PREVIEW_SUB; lookupTried = true; cb(); }, 700); return; }
-    var mine = [], left = lookup.pairs.length;
-    lookup.pairs.forEach(function (pair, i) {
+  // Finds the newest submission on a source form whose fields match this form's fields.
+  function matchSource(key, cb) {
+    var src = SRC[key];
+    if (!srcOn(src)) { cb(); return; }
+    if (!inJotform) { setTimeout(function () { src.matched = PREVIEW_SUBS[key]; src.tried = true; cb(); }, 350); return; }
+    var mine = [], left = src.pairs.length;
+    src.pairs.forEach(function (pair, i) {
       readField(pair.here, function (v) {
         mine[i] = norm(v);
         if (--left > 0) return;
-        if (mine.some(function (x) { return !x; })) { matched = null; lookupTried = false; cb(); return; }
-        fetchSubs(function (subs) {
-          matched = null;
+        if (mine.some(function (x) { return !x; })) { src.matched = null; src.tried = false; cb(); return; }
+        fetchSubs(src, function (subs) {
+          src.matched = null;
           subs.some(function (sub) {
-            var ok = lookup.pairs.every(function (p, k) { return norm(answerText(sub, p.there)) === mine[k]; });
-            if (ok) matched = sub;
+            var ok = src.pairs.every(function (p, k) { return norm(answerText(sub, p.there)) === mine[k]; });
+            if (ok) src.matched = sub;
             return ok;
           });
-          lookupTried = true;
-          log(matched ? "other form: match found" : "other form: no match for " + mine.join(" / "));
+          src.tried = true;
+          log(src.name + ": " + (src.matched ? "match found" : "no match for " + mine.join(" / ")));
           cb();
         });
       });
     });
   }
+  function refreshMatch(cb) { matchSource("exam", function () { matchSource("student", cb); }); }
 
-  // A setting that starts with "other:" reads the matched submission on the other form;
-  // anything else reads a field on this form.
+  // A setting that starts with "exam:" (or the older "other:") reads the matched entry on the
+  // instructor exam form. "student:" reads the matched entry on the student form, or this form's
+  // own field when no separate student form is set. Anything else reads a field on this form.
   function getValue(ref, cb) {
-    var m = /^other:\s*(.+)$/i.exec(String(ref || "").trim());
-    if (m) cb(matched ? answerText(matched, m[1]) : "");
-    else readField(ref, cb);
+    var m = /^(exam|other|student):\s*(.+)$/i.exec(String(ref || "").trim());
+    if (!m) { readField(ref, cb); return; }
+    var src = SRC[m[1].toLowerCase() === "student" ? "student" : "exam"];
+    if (src === SRC.student && inJotform && !srcRemote(src)) { readField(m[2], cb); return; }
+    cb(src.matched ? answerText(src.matched, m[2]) : "");
   }
 
+  // Accepts a bare form ID or a pasted form / table link and keeps the ID.
+  function formId(raw) { var m = /\d{6,}/.exec(String(raw || "")); return m ? m[0] : ""; }
   function parsePairs(raw) {
     return String(raw || "").split(/[\n;]+/).map(function (line) {
       var p = line.split("=").map(function (x) { return x.trim(); });
@@ -1404,7 +1517,7 @@
     });
   }
   // Everything the widget needs before a stamp: the other form's match, then the allowed time.
-  function prepare(cb) { refreshMatch(function () { loadAllowedTime(function () { loadNote(cb); }); }); }
+  function prepare(cb) { refreshMatch(function () { loadAllowedTime(function () { loadNote(function () { loadInfo(cb); }); }); }); }
   // Text shown after the allowed time, read from the field named in the notesField setting.
   function loadNote(cb) {
     if (!noteField) { cb(); return; }
@@ -1412,6 +1525,106 @@
       noteText = String(value || "").replace(/\s*\|\s*/g, " / ").replace(/\s+/g, " ").trim().slice(0, 200);
       cb();
     });
+  }
+
+  // ---- Stamp buttons ------------------------------------------------------
+  // stampButtons setting: names separated by commas, e.g. "Printed, Scanned". Each becomes a button
+  // that saves "PRINTED: date time by initials" on its own, with or without a check-in.
+  var RESERVED = /(^|\s)(IN|OUT|TOTAL|SEAT|MOVED|OVERRIDE|RELEASED|ALLOWED|OVER)$/i;
+  function parseStamps(raw) {
+    var seen = {};
+    return parseStaff(raw).map(function (n) { return n.replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 24); })
+      .filter(function (n) {
+        var k = n.toUpperCase();
+        if (!n || seen[k]) return false;
+        if (RESERVED.test(n)) { log("stamp button \"" + n + "\" skipped: that name is used by the widget"); return false; }
+        seen[k] = true; return true;
+      });
+  }
+  function stampKey(label) {
+    var want = String(label || "").trim().toUpperCase(), hit = "";
+    stampNames.some(function (n) { if (n.toUpperCase() === want) { hit = n; return true; } return false; });
+    return hit;
+  }
+  function hasStamps() { return stampNames.some(function (n) { return !!stamps[n]; }); }
+  function tapStamp(name) {
+    if (stamps[name]) { stampAsk = stampAsk === name ? "" : name; renderStamps(); resize(); return; }
+    if (!current) { showError("Pick your initials first."); return; }
+    if (current.indexOf("|") !== -1) { showError("Initials can't contain the | character."); return; }
+    stamps[name] = { ts: new Date(), by: current };
+    stampAsk = "";
+    render(); push();
+  }
+  function renderStamps() {
+    var row = $("stampRow");
+    row.textContent = "";
+    stampNames.forEach(function (name) {
+      var st = stamps[name], b = document.createElement("button");
+      b.type = "button";
+      if (st) { b.className = "on"; b.textContent = "\u2713 " + name + " " + fmtTime(st.ts) + " " + fmtDate(st.ts) + " by " + st.by; b.title = "Click to remove this stamp"; }
+      else b.textContent = "Mark " + name;
+      b.addEventListener("click", function () { tapStamp(name); });
+      row.appendChild(b);
+      if (st && stampAsk === name) {
+        var y = document.createElement("button"); y.type = "button"; y.className = "warn"; y.textContent = "Remove " + name + " stamp";
+        y.addEventListener("click", function () { delete stamps[name]; stampAsk = ""; render(); push(); });
+        var k = document.createElement("button"); k.type = "button"; k.textContent = "Keep";
+        k.addEventListener("click", function () { stampAsk = ""; renderStamps(); resize(); });
+        row.appendChild(y); row.appendChild(k);
+      }
+    });
+    row.classList.toggle("hidden", !stampNames.length);
+  }
+
+  // Info lines setting, one per line (or separated by ;):
+  //   label | field | style
+  // style: check, check: text to find, minutes, or blank for plain text.
+  function parseInfo(raw) {
+    return String(raw || "").split(/[\n;]+/).map(function (line) {
+      var p = line.split("|").map(function (x) { return x.trim(); });
+      if (!p[0] || !p[1]) return null;
+      var st = /^(check|minutes)\s*:?\s*(.*)$/i.exec(p[2] || "");
+      return { label: p[0], field: p[1], style: st ? st[1].toLowerCase() : "", find: st ? st[2].trim() : "" };
+    }).filter(Boolean);
+  }
+  // A check line is on when its field contains the text to find, or, with no text given,
+  // when the field holds anything other than a "no" answer.
+  function infoOn(ln, value) {
+    var v = norm(value);
+    if (!v) return false;
+    if (ln.find) return v.indexOf(ln.find.toLowerCase()) !== -1;
+    return !/^(no|n|false|0|off|none|not\b.*|pending|unchecked)$/.test(v);
+  }
+  function loadInfo(cb) {
+    var left = infoLines.length;
+    if (!left) { cb(); return; }
+    infoLines.forEach(function (ln, i) {
+      getValue(ln.field, function (value) {
+        infoVals[i] = String(value || "").replace(/\s+/g, " ").trim().slice(0, 160);
+        if (--left === 0) cb();
+      });
+    });
+  }
+  function renderInfoLines() {
+    var box = $("infoBox");
+    box.textContent = "";
+    infoLines.forEach(function (ln, i) {
+      var val = infoVals[i] || "", el = document.createElement("span");
+      el.className = "item";
+      if (ln.style === "check") {
+        var on = infoOn(ln, val);
+        el.className += on ? " yes" : " no";
+        el.textContent = on ? "\u2713 " + ln.label : "\u25CB " + ln.label + ": not yet";
+      } else {
+        if (!val) return;
+        var mins = ln.style === "minutes" ? /\d+(\.\d+)?/.exec(val) : null;
+        var b = document.createElement("b"); b.textContent = ln.label + ": ";
+        el.appendChild(b);
+        el.appendChild(document.createTextNode(mins ? fmtDur(Math.round(parseFloat(mins[0]))) : val));
+      }
+      box.appendChild(el);
+    });
+    box.classList.toggle("hidden", !box.childNodes.length);
   }
 
   // ---- Rendering ---------------------------------------------------------
@@ -1526,6 +1739,8 @@
   function render() {
     renderInfo("in"); renderInfo("out");
     renderSeat();
+    renderStamps();
+    renderInfoLines();
     $("in").querySelector(".dot").disabled = !!busy;
     $("out").querySelector(".dot").disabled = !!busy || !$("alert").classList.contains("hidden");
     $("out").querySelector(".dot").classList.toggle("dim", !state.in);
@@ -1551,22 +1766,24 @@
     } else foot.textContent = allowedMin ? "Allowed: " + fmtDur(allowedMin) : "";
     if (noteText && foot.className !== "err") foot.textContent = (foot.textContent ? foot.textContent + " | " : "") + noteText;
     else if (noteText) foot.textContent += " | " + noteText;
-    if (lookupOn() && lookupTried && !matched && foot.className !== "err") {
-      foot.textContent = (foot.textContent ? foot.textContent + " · " : "") + "No matching exam found on the other form.";
-    }
+    if (foot.className !== "err") Object.keys(SRC).forEach(function (k) {
+      var src = SRC[k];
+      if (inJotform && srcOn(src) && src.tried && !src.matched) foot.textContent = (foot.textContent ? foot.textContent + " · " : "") + "No match found on the " + src.name.toLowerCase() + ".";
+    });
     resize();
   }
   function showError(msg) { var f = $("foot"); f.textContent = msg; f.className = "err"; resize(); }
   function clearError() { if ($("foot").className === "err") render(); }
 
   function resize() {
+    $("footBox").classList.toggle("hidden", !$("foot").textContent && $("debug").classList.contains("hidden"));
     if (!inJotform) return;
     try { JFCustomWidget.requestFrameResize({ height: $("wrap").offsetHeight + 8 }); } catch (e) {}
   }
   // Every change is pushed to the form right away, so nothing is lost by clicking off.
   function push() {
     if (!inJotform) return;
-    try { JFCustomWidget.sendData({ valid: !!state.in, value: buildValue() }); } catch (e) {}
+    try { JFCustomWidget.sendData({ valid: !!state.in || hasStamps(), value: buildValue() }); } catch (e) {}
     syncColumns();
   }
 
@@ -1706,6 +1923,8 @@
 
   function start(settings, existingValue) {
     formSettings = settings || {};
+    formTheme = themeWord(settings.theme) || "auto";
+    applyTheme();
     MARK = /^yes$/i.test(String(settings.plainText || "").trim()) ? { in: "", out: "", seat: "", over: "" } : MARKS_ON;
     var sm = String(settings.saveMode || "").trim().toLowerCase();
     saveMode = sm === "columns" || sm === "both" ? sm : "line";
@@ -1722,6 +1941,7 @@
     var rawSeats = String(settings.seats || "").trim();
     seats = /^(off|none|no)$/i.test(rawSeats) ? [] : parseSeats(rawSeats || "1-59, 1T-12T");
     seatField = String(settings.seatField || "").trim();
+    nameField = String(settings.nameField || "").trim();
     seat = seatOf(existingValue);
     var mv = /MOVED:\s*([^|]+)/i.exec(existingValue || "");
     moved = mv ? mv[1].trim() : "";
@@ -1733,6 +1953,13 @@
     var hrs = parseFloat(settings.unlockHours);
     if (hrs > 0) unlockMs = hrs * 3600000;
     outRules = parseRules(settings.outRules);
+    infoLines = parseInfo(settings.infoLines); infoVals = [];
+    debugOn = String(settings.debug || "").toLowerCase() === "yes";
+    stampNames = parseStamps(settings.stampButtons); stamps = {};
+    stampNames.forEach(function (n) {
+      var st = parseSide(existingValue, "(?:^|\\|)\\W*" + n.toUpperCase().replace(/ /g, "\\s+"));
+      if (st) stamps[n] = st;
+    });
     timeField = String(settings.timeField || "").trim();
     debugOn = String(settings.debug || "").toLowerCase() === "yes";
     lookup.key = "";              // never read from the form's settings; unlocked from this device below
@@ -1741,15 +1968,18 @@
       if (key) { lookup.key = key; prepare(function () { render(); push(); }); }
       renderPanel();
     });
-    lookup.form = String(settings.lookupFormId || "").trim();
     lookup.base = String(settings.apiBase || "").trim() || "https://api.jotform.com";
-    lookup.pairs = parsePairs(settings.lookupMatch);
+    SRC.exam.form = formId(settings.examFormId || settings.lookupFormId);
+    SRC.exam.pairs = parsePairs(settings.examMatch || settings.lookupMatch);
+    SRC.student.form = formId(settings.studentFormId);
+    SRC.student.pairs = parsePairs(settings.studentMatch);
     renderChips();
     render();
     prepare(function () { render(); push(); });   // show the allowed time as soon as it can be found
   }
 
   // ---- Boot --------------------------------------------------------------
+  applyTheme();
   wire();
   wirePanel();
   wireSeats();
@@ -1766,7 +1996,7 @@
       push();
       JFCustomWidget.subscribe("submit", function () {
         applyEdit();
-        JFCustomWidget.sendSubmit({ valid: !!state.in, value: buildValue() });
+        JFCustomWidget.sendSubmit({ valid: !!state.in || hasStamps(), value: buildValue() });
       });
     });
   } else {
@@ -1774,13 +2004,15 @@
     // Sample settings so the reminder and allowed-time features can be seen here.
     start({
       staffNames: "JB, RW, JM", allowOther: "Yes",
-      outRules: "other:Instructions | Collect Notes | Collect the student's notes",
-      timeField: "other:Length of Test",
-      notesField: "other:Instructions",
+      outRules: "exam:Instructions | Collect Notes | Collect the student's notes",
+      timeField: "exam:Length of Test",
+      notesField: "exam:Instructions",
+      stampButtons: "Printed",
+      infoLines: "Course | student:Course; Instructor | exam:Instructor Name; Time | exam:Length of Test | minutes",
       seats: "1-59, 1T-12T"
     }, "");
     var d = $("debug"); d.classList.remove("hidden");
-    d.textContent = "Preview mode — not connected to a Jotform form. Sample settings: timeField = other:Length of Test · outRules = other:Instructions | Collect Notes | Collect the student's notes";
+    d.textContent = "Preview mode — not connected to a Jotform form. Sample settings: timeField = exam:Length of Test · outRules = exam:Instructions | Collect Notes | Collect the student's notes";
   }
 })();
 </script>
