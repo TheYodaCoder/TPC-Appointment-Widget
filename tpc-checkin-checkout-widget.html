@@ -369,6 +369,7 @@
   // Optional features. All stay off until they are filled in on the widget's settings.
   var outRules = [];       // [{ field, text, message }] checked when the red dot is tapped
   var timeField = "";      // form field that holds the allowed minutes
+  var allowedBase = null, allowedMult = 1;   // set when a multiplier was applied to the minutes
   var allowedMin = null;   // number read from timeField, or null
   var lookup = { key: "", form: "", base: "https://api.jotform.com", pairs: [] };  // other-form lookup
   // The two forms the widget can read besides its own fields. Each is set by its form ID in the settings.
@@ -395,6 +396,8 @@
   var movingOther = "";         // seat of another student who is being moved to a new seat
   var previewMoves = {};
   var myFormId = "", myQid = "";
+  var mySubId = "";        // this row's submission ID, when Jotform passes one (it does not on a blank form)
+  var ownSub = null, ownSubAt = 0;   // this row's entry read through the API, for when the widget can't read fields directly
   var unlockMs = 8 * 3600000, unlockedUntil = 0;
   var formSettings = {};   // the form builder settings as received, for the Settings panel
   var SETUP = [
@@ -407,7 +410,7 @@
     ["plainText", "Yes removes the colored dots from the saved line", "Yes"],
     ["saveMode", "line = one line in this widget's column; columns or both = also fill separate fields", "both"],
     ["columns", "Which field gets which piece, as piece = field ID. Pieces: inTime, inBy, outTime, outBy, totalMin, seat, moved, allowedMin, overMin, notes, override, released", "inTime = 21; inBy = 22; outTime = 23; outBy = 24; totalMin = 25; seat = 26"],
-    ["timeField", "Where allowed minutes come from; turns on time left and over-time", "exam:Length of Test"],
+    ["timeField", "Where allowed minutes come from; turns on time left and over-time. Add * and a second field to multiply, for extended time", "exam:Length of Test * exam:Multiplier"],
     ["notesField", "Text shown after the allowed time", "exam:Instructions"],
     ["stampButtons", "Extra stamp buttons that save a time and initials without checking in. Names separated by commas", "Printed"],
     ["infoLines", "Extra lines to show: label | field | style. Styles: check (green checkmark when the field says yes), check: text (green when the field contains that text), minutes (shown as hours and minutes), or blank for plain text", "Printed | exam:Exam Printed | check; Instructor | exam:Instructor Name; Time | exam:Length of Test | minutes"],
@@ -1360,10 +1363,44 @@
     return out;
   }
 
+  // Looks through what Jotform handed the widget for a submission ID (a long number).
+  function findSubId(data) {
+    var hit = "";
+    (function walk(o, depth, key) {
+      if (hit || o == null || depth > 4) return;
+      if (typeof o === "string" || typeof o === "number") {
+        var v = String(o);
+        if (/^\d{16,20}$/.test(v) && !/form/i.test(key || "") && v !== myFormId) hit = v;
+        return;
+      }
+      if (typeof o !== "object") return;
+      var keys = Object.keys(o);
+      keys.sort(function (a, b) { return (/sub|sid|row/i.test(b) ? 1 : 0) - (/sub|sid|row/i.test(a) ? 1 : 0); });
+      keys.forEach(function (k) { if (k !== "value") walk(o[k], depth + 1, k); });
+    })(data, 0, "");
+    return hit;
+  }
+  // Reads this row's own entry through the API. Jotform Tables does not let a widget read the
+  // row's other fields directly, so this is how the Class Number and name are found there.
+  function loadOwnRow(cb) {
+    if (!inJotform || !mySubId || !lookup.key) { cb(); return; }
+    if (ownSub && Date.now() - ownSubAt < 60000) { cb(); return; }
+    var url = lookup.base.replace(/\/+$/, "") + "/submission/" + encodeURIComponent(mySubId) + "?apiKey=" + encodeURIComponent(lookup.key);
+    fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.content && j.content.answers) { ownSub = j.content; ownSubAt = Date.now(); log("this row: read through the API"); }
+      else log("this row: " + ((j && j.message) || "not returned"));
+      cb();
+    }).catch(function (e) { log("this row: could not load (" + e.message + ")"); cb(); });
+  }
+
   function readField(ref, cb) {
     ref = String(ref || "").trim().replace(/^#/, "");
     if (!ref) { cb(""); return; }
     if (!inJotform) { cb(PREVIEW_FIELDS[ref] || ""); return; }
+    if (ownSub) {
+      var own = answerText(ownSub, ref.replace(/^input_/, ""));
+      if (own) { log("field " + ref + ": " + own); cb(own); return; }
+    }
     var m = /^(?:input_)?(\d+)$/.exec(ref);
     var attempts = m ? [["id", m[1]], ["id", "input_" + m[1]]] : [["name", ref], ["id", ref]];
     var i = 0;
@@ -1387,7 +1424,7 @@
   function log(line) {
     if (!debugOn) return;
     debugLines.push(line);
-    if (debugLines.length > 8) debugLines.shift();
+    if (debugLines.length > 14) debugLines.shift();
     var d = $("debug"); d.classList.remove("hidden"); d.textContent = debugLines.join("\n");
     resize();
   }
@@ -1464,7 +1501,7 @@
       });
     });
   }
-  function refreshMatch(cb) { matchSource("exam", function () { matchSource("student", cb); }); }
+  function refreshMatch(cb) { loadOwnRow(function () { matchSource("exam", function () { matchSource("student", cb); }); }); }
 
   // A setting that starts with "exam:" (or the older "other:") reads the matched entry on the
   // instructor exam form. "student:" reads the matched entry on the student form, or this form's
@@ -1510,12 +1547,26 @@
 
   function loadAllowedTime(cb) {
     if (!timeField) { if (cb) cb(); return; }
-    getValue(timeField, function (value) {
+    // "minutes field * multiplier field" multiplies the two, e.g. 120 min x 1.5 = 180 min.
+    var parts = timeField.split("*").map(function (x) { return x.trim(); });
+    getValue(parts[0], function (value) {
       var m = /\d+(\.\d+)?/.exec(value || "");
-      allowedMin = m ? Math.round(parseFloat(m[0])) : null;
-      if (cb) cb(); else render();
+      var base = m ? parseFloat(m[0]) : null;
+      allowedBase = null; allowedMult = 1;
+      function done() { if (cb) cb(); else render(); }
+      if (base === null) { allowedMin = null; done(); return; }
+      if (!parts[1]) { allowedMin = Math.round(base); done(); return; }
+      getValue(parts[1], function (mv) {
+        var mm = /\d+(\.\d+)?/.exec(mv || ""), mult = mm ? parseFloat(mm[0]) : 1;
+        if (!(mult > 0)) mult = 1;
+        allowedMin = Math.round(base * mult);
+        if (mult !== 1) { allowedBase = Math.round(base); allowedMult = mult; }
+        done();
+      });
     });
   }
+  // " · 120 min x 1.5" after the allowed time when a multiplier was applied.
+  function multNote() { return allowedBase ? " (" + allowedBase + " min \u00d7 " + allowedMult + ")" : ""; }
   // Everything the widget needs before a stamp: the other form's match, then the allowed time.
   function prepare(cb) { refreshMatch(function () { loadAllowedTime(function () { loadNote(function () { loadInfo(cb); }); }); }); }
   // Text shown after the allowed time, read from the field named in the notesField setting.
@@ -1523,6 +1574,7 @@
     if (!noteField) { cb(); return; }
     getValue(noteField, function (value) {
       noteText = String(value || "").replace(/\s*\|\s*/g, " / ").replace(/\s+/g, " ").trim().slice(0, 200);
+      if (/^(none|n\/?a|no|nothing)\.?$/i.test(noteText)) noteText = "";   // "NONE" is an empty answer, not a note
       cb();
     });
   }
@@ -1595,13 +1647,16 @@
     if (ln.find) return v.indexOf(ln.find.toLowerCase()) !== -1;
     return !/^(no|n|false|0|off|none|not\b.*|pending|unchecked)$/.test(v);
   }
+  var infoRun = 0;   // a slower, older read must not overwrite a newer one
   function loadInfo(cb) {
-    var left = infoLines.length;
+    var left = infoLines.length, run = ++infoRun, vals = [];
     if (!left) { cb(); return; }
     infoLines.forEach(function (ln, i) {
       getValue(ln.field, function (value) {
-        infoVals[i] = String(value || "").replace(/\s+/g, " ").trim().slice(0, 160);
-        if (--left === 0) cb();
+        vals[i] = String(value || "").replace(/\s+/g, " ").trim().slice(0, 160);
+        if (--left > 0) return;
+        if (run === infoRun) infoVals = vals;
+        cb();
       });
     });
   }
@@ -1754,16 +1809,16 @@
     if (state.in && state.out) {
       var mins = minutesBetween(state.in.ts, state.out.ts);
       if (mins < 0) { foot.textContent = "Check-out is earlier than check-in. Fix one of the times."; foot.className = "err"; }
-      else if (allowedMin && mins > allowedMin) { foot.textContent = "Total: " + fmtDur(mins) + " — OVER by " + fmtDur(mins - allowedMin) + " · Allowed: " + fmtDur(allowedMin); foot.className = "err"; }
-      else foot.textContent = "Total: " + fmtDur(mins) + (allowedMin ? " · Allowed: " + fmtDur(allowedMin) : "");
+      else if (allowedMin && mins > allowedMin) { foot.textContent = "Total: " + fmtDur(mins) + " — OVER by " + fmtDur(mins - allowedMin) + " · Allowed: " + fmtDur(allowedMin) + multNote(); foot.className = "err"; }
+      else foot.textContent = "Total: " + fmtDur(mins) + (allowedMin ? " · Allowed: " + fmtDur(allowedMin) + multNote() : "");
     } else if (state.in) {
       var overNow = overMinutes();
-      if (overNow > 0) { foot.textContent = "OVER by " + fmtDur(overNow) + " · Allowed: " + fmtDur(allowedMin); foot.className = "err"; }
+      if (overNow > 0) { foot.textContent = "OVER by " + fmtDur(overNow) + " · Allowed: " + fmtDur(allowedMin) + multNote(); foot.className = "err"; }
       else if (allowedMin) {
         var left = allowedMin - minutesBetween(state.in.ts, new Date());
-        foot.textContent = "Allowed: " + fmtDur(allowedMin) + " · ends " + fmtTime(new Date(state.in.ts.getTime() + allowedMin * 60000)) + " · " + fmtDur(Math.max(0, left)) + " left";
+        foot.textContent = "Allowed: " + fmtDur(allowedMin) + multNote() + " · ends " + fmtTime(new Date(state.in.ts.getTime() + allowedMin * 60000)) + " · " + fmtDur(Math.max(0, left)) + " left";
       } else foot.textContent = "Checked in. Waiting for check-out.";
-    } else foot.textContent = allowedMin ? "Allowed: " + fmtDur(allowedMin) : "";
+    } else foot.textContent = allowedMin ? "Allowed: " + fmtDur(allowedMin) + multNote() : "";
     if (noteText && foot.className !== "err") foot.textContent = (foot.textContent ? foot.textContent + " | " : "") + noteText;
     else if (noteText) foot.textContent += " | " + noteText;
     if (foot.className !== "err") Object.keys(SRC).forEach(function (k) {
@@ -1992,7 +2047,15 @@
       // data.value holds the saved stamp when a submission is reopened for check-out
       myFormId = String((data && (data.formID || data.formId)) || JFCustomWidget.formID || "");
       myQid = String(JFCustomWidget.questionID || (data && data.qid) || "");
+      mySubId = findSubId(data);
       start(settings, data && data.value);
+      // With debug on, show what Jotform handed over, so a missing row ID can be diagnosed.
+      try {
+        log("ready: " + Object.keys(data || {}).map(function (k) {
+          var v = data[k]; return k + "=" + (v && typeof v === "object" ? "{" + Object.keys(v).slice(0, 8).join(",") + "}" : String(v).slice(0, 24));
+        }).join(" | ").slice(0, 600));
+        log("row ID: " + (mySubId || "none given"));
+      } catch (e) {}
       push();
       JFCustomWidget.subscribe("submit", function () {
         applyEdit();
