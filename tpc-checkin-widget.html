@@ -925,7 +925,16 @@
       var f = function (id, label, value, type, on) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('input', { id: id, type: type, value: value, oninput: function (e) { on(e.target.value); }, onchange: function (e) { on(e.target.value); } })]); };
       kids.push(f('rOpen', 'First start time of the day', r.OPEN, 'time', function (v) { r.OPEN = v; }));
       kids.push(f('rClose', 'Closing time (every exam must end by this)', r.CLOSE, 'time', function (v) { r.CLOSE = v; }));
-      kids.push(f('rCap', 'Seats that can be in use at the same moment', r.CAPACITY, 'number', function (v) { r.CAPACITY = v; }));
+      kids.push(h('div', { class: 'field' }, [h('label', { text: 'How seats are counted' }), h('div', { class: 'actions', style: 'margin-top:4px', role: 'group', 'aria-label': 'How seats are counted' }, [
+        h('button', { type: 'button', 'aria-pressed': String(r.SEAT_MODE !== 'hour'), text: 'Fill available seats', onclick: function () { r.SEAT_MODE = 'overlap'; render(); } }),
+        h('button', { type: 'button', 'aria-pressed': String(r.SEAT_MODE === 'hour'), text: 'By hour', onclick: function () { r.SEAT_MODE = 'hour'; render(); } })]),
+        h('p', { class: 'muted', text: r.SEAT_MODE === 'hour'
+          ? 'By hour: each clock hour takes a set number of students, counted by when they start. Exam length is not counted, so long exams can stack up.'
+          : 'Fill available seats: a seat is held for the student\'s whole exam, and a time is offered whenever a seat is free for all of it.' })]));
+      if (r.SEAT_MODE === 'hour') kids.push(f('rHour', 'Students who can start in the same hour', r.PER_HOUR, 'number', function (v) { r.PER_HOUR = v; }));
+      else kids.push(f('rCap', 'Seats that can be in use at the same moment', r.CAPACITY, 'number', function (v) { r.CAPACITY = v; }));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'rStep', text: 'Offer start times every' }), h('select', { id: 'rStep', onchange: function (e) { r.SLOT_MIN = Number(e.target.value); } },
+        [15, 30, 60].map(function (n) { return h('option', { value: n, selected: Number(r.SLOT_MIN) === n ? 'selected' : false, text: n === 60 ? '1 hour' : n + ' minutes' }); }))]));
       kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
       kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
       kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as YYYY-MM-DD' }),
