@@ -50,6 +50,21 @@
   dl { display:grid; grid-template-columns:minmax(120px, 30%) 1fr; gap:4px 12px; margin:0; }
   dt { color:var(--muted); font-size:13px; } dd { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
   .remind { border:2px solid var(--warn); background:var(--soon-bg); border-radius:6px; padding:10px; margin:10px 0; font-weight:bold; }
+  .roomwrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+  .room { position:relative; min-width:640px; aspect-ratio:1283 / 703; font-size:clamp(10px, 1.45vw, 15px); }
+  .room > * { position:absolute; display:flex; align-items:center; justify-content:center; margin:0; padding:0; }
+  .room .lbl { font-size:.75em; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); transform:translateX(-50%); white-space:nowrap; }
+  .room .fix { border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--muted); font-weight:bold; font-size:.85em; }
+  .room button { border:0; border-radius:6px; color:#fff; font:bold 1em/1 inherit; cursor:pointer; white-space:nowrap; min-height:0; }
+  .room button.round { border-radius:50%; } .room button small { font-size:.7em; margin-left:3px; }
+  .room button.free { background:#1a7f45; } .room button.taken { background:#c22f2f; } .room button.soon { background:#f2c230; color:#2a2100; }
+  .room button.off { background:var(--bg); color:var(--muted); cursor:not-allowed; border:1px dashed var(--line); }
+  .room button[aria-pressed="true"] { outline:4px solid var(--ink); outline-offset:1px; }
+  .room button:hover:not(:disabled) { filter:brightness(1.12); }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin:0 0 8px; font-size:13px; }
+  .legend .k::before { content:''; display:inline-block; width:14px; height:14px; border-radius:3px; margin-right:6px; vertical-align:-2px; }
+  .legend .free::before { background:#1a7f45; } .legend .taken::before { background:#c22f2f; } .legend .soon::before { background:#f2c230; }
+  button.linkish { border:0; background:none; padding:0; color:inherit; font-weight:bold; text-decoration:underline; min-height:0; }
   .seats { display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px; }
   .seat { padding:6px 4px; text-align:center; font-size:12px; min-height:54px; background:var(--free-bg); }
   .seat b { display:block; font-size:15px; } .seat.taken { background:var(--taken-bg); } .seat.soon { background:var(--soon-bg); }
@@ -107,7 +122,7 @@
   /* ================= settings and storage ================= */
   var LS_CFG = 'tpcFrontDesk.cfg', LS_KEY = 'tpcFrontDesk.key';
   var DEFAULTS = { weekDays: [2, 3, 4, 5, 6], backend: '', staffKey: '', desk: '', paperOverflowFrom: 46, api: 'https://api.jotform.com', studentForm: '263555230467055', facultyForm: '263567970752066',
-                   initials: ['JB', 'RW', 'JM'], seats: 60, paperTables: 12, closes: '17:00', theme: 'auto' };
+                   initials: ['JB', 'RW', 'JM'], seats: 59, paperTables: 12, closes: '17:00', theme: 'auto' };
   var S = { name: 'Full Name', widget: 'Exam & Appointment', email: 'Student Email', crn: 'Class Number', course: 'Course',
             instructor: 'Instructor', exam: 'Exam Name', examId: 'Exam ID', modality: 'Modality', date: 'Appointment Date',
             start: 'Start Time', end: 'End Time', minutes: 'Allowed Minutes', status: 'Status', flags: 'Flags', seat: 'Seat',
@@ -360,12 +375,12 @@
     };
     var r = function (m) { return Math.max(480, Math.floor(m / 15) * 15); };
     st.appts = [
-      mk('1', 'Alex Rivera', '900001', r(n - 80), 90, { status: 'Checked In', seat: '3', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 82)), inBy: 'JB', printed: 'Yes' }),
-      mk('2', 'Brooke Chen', '900001', r(n - 30), 135, { status: 'Checked In', seat: '5', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 28)), inBy: 'RW', printed: 'Yes', dsps: 'Yes', accom: 'Reduced-distraction seating' }),
+      mk('1', 'Alex Rivera', '900001', r(n - 80), 90, { status: 'Checked In', seat: '3T', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 82)), inBy: 'JB', printed: 'Yes' }),
+      mk('2', 'Brooke Chen', '900001', r(n - 30), 135, { status: 'Checked In', seat: '5T', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 28)), inBy: 'RW', printed: 'Yes', dsps: 'Yes', accom: 'Reduced-distraction seating' }),
       mk('3', 'Chris Patel', '900002', r(n + 15), 60),
       mk('4', 'Dee Morgan', '900001', r(n + 30), 90, { printed: 'Yes' }),
       mk('5', 'Eli Brooks', '900002', r(n + 60), 60, { flags: 'Over capacity' }),
-      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' }),
+      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7T', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' }),
       mk('7', 'Dee Morgan', '900001', r(n - 240), 90, { status: 'Replaced', notes: 'Replaced by the student with a new booking (4) on ' + usDate(t) + ' 8:02 AM.' })
     ];
   }
@@ -390,10 +405,18 @@
   function endFromSignIn(a) { var s = readStamp(a.inTime); return s && s.min >= 0 && a.minutes ? s.min + a.minutes : -1; }
   function occupied() {
     var map = {}, today = todayIso();
-    st.appts.forEach(function (a) { var s = readStamp(a.inTime); if (isIn(a) && a.seat && s && s.date === today) map[a.seat] = a; });
+    st.appts.forEach(function (a) { var s = readStamp(a.inTime); if (isIn(a) && a.seat && s && s.date === today) map[String(a.seat).toUpperCase()] = a; });
     return map;
   }
-  function seatLabel(n) { return (Number(n) <= cfg.paperTables ? 'Table ' : 'Seat ') + n; }
+  /* Seats are numbered 1 to cfg.seats. Paper-exam tables are separate and written 1T, 2T ... */
+  function isTable(id) { return /T$/i.test(String(id)); }
+  function seatLabel(id) { return isTable(id) ? 'Table ' + String(id).replace(/T$/i, '') : 'Seat ' + id; }
+  function allSeats() {
+    var out = [], n;
+    for (n = 1; n <= cfg.paperTables; n++) out.push(n + 'T');
+    for (n = 1; n <= cfg.seats; n++) out.push(String(n));
+    return out;
+  }
   /** Who replaced an appointment, from the note the link script leaves on it. */
   function replacedBy(a) {
     if (/Replaced by a Staff Assisted booking/i.test(a.notes)) return 'Replaced by staff';
@@ -752,21 +775,96 @@
   }
 
   /* ---- seat map ---- */
+  /* Room layout, measured on a 1283 x 703 drawing (the same room as the SeatStamp widget). Edit here if the room changes. */
+  var MAP_W = 1283, MAP_H = 703, SEAT_W = 72, SEAT_H = 42;
+  var MAP_SEATS = (function () {
+    var out = [];
+    function row(ids, xs, y) { ids.forEach(function (id, i) { out.push([String(id), xs[i], y]); }); }
+    var left = [247, 325, 403, 480], mid = [571, 649, 747, 825], right = [924, 1002, 1080, 1158], front = [247, 339, 417];
+    row([20, 21, 22, 23], left, 152);   row([19, 18, 17, 16], left, 201);                   // back left
+    row([27, 28, 35, 36], mid, 73);     row([26, 29, 34, 37], mid, 123);                    // back middle
+    row([25, 30, 33, 38], mid, 172);    row([24, 31, 32, 39], mid, 222);
+    row([40, 41, 42, 43], right, 152);  row([47, 46, 45, 44], right, 201);                  // back right
+    row([13, 14, 15], front, 342);      row([12, 11, 10], front, 392);                      // front left
+    row([7, 8, 9], front, 455);         row([6, 5, 4], front, 505);    row([1, 2, 3], front, 568);
+    row([48, 49, 50, 51], right, 342);  row([55, 54, 53, 52], right, 392);                  // right side
+    row([56, 57, 58, 59], right, 477);
+    return out;
+  })();
+  var MAP_ROUND = [['12T', 128, 70], ['11T', 40, 114], ['10T', 133, 168], ['9T', 45, 222], ['8T', 128, 265], ['7T', 45, 310]];   // round tables, 66 wide
+  var MAP_RECT = [['6T', 133, 388], ['5T', 45, 427], ['4T', 133, 466], ['3T', 50, 505], ['2T', 133, 545], ['1T', 55, 579]];      // 74 x 38
+  var MAP_LABELS = [['Tables', 124, 40], ['Back left', 395, 130], ['Back middle', 725, 53], ['Back right', 1073, 130], ['Front left', 360, 322], ['Right side', 1073, 322]];
+  var MAP_FIXED = [['Monitoring console', 621, 356, 212, 84], ['Front desk', 56, 633, 396, 43], ['Entrance', 677, 638, 170, 36]];
+  function place(el, x, y, w, h2) {
+    el.style.left = (x / MAP_W * 100) + '%'; el.style.top = (y / MAP_H * 100) + '%';
+    el.style.width = (w / MAP_W * 100) + '%'; el.style.height = (h2 / MAP_H * 100) + '%';
+    return el;
+  }
+  /** One seat's live state: who is there and how long they have left. */
+  function seatState(id, occ) {
+    var a = occ[id], left = a ? timeLeft(a) : null;
+    return { a: a, left: left, cls: a ? (left != null && left <= 10 ? 'soon' : 'taken') : 'free',
+             tag: a ? (left == null ? 'in' : left >= 0 ? left + 'm' : 'over') : '',
+             label: seatLabel(id) + (a ? ', taken by ' + a.name + (left == null ? '' : left >= 0 ? ', ' + left + ' minutes left' : ', over time by ' + (-left) + ' minutes') : ', free') };
+  }
+  /** The plain grid: tables first, then seats in number order. */
   function seatGrid(onPick, picked) {
-    var occ = occupied(), cells = [];
-    for (var n = 1; n <= cfg.seats; n++) (function (n) {
-      var a = occ[String(n)], left = a ? timeLeft(a) : null, cls = 'seat' + (a ? (left != null && left <= 10 ? ' soon' : ' taken') : '');
-      cells.push(h('button', { type: 'button', class: cls, 'aria-pressed': String(picked === String(n)),
-        'aria-label': seatLabel(n) + (a ? ', taken by ' + a.name : ', free'), onclick: function () { onPick(String(n), a); } }, [
-        h('b', { text: (n <= cfg.paperTables ? 'T' : '') + n }),
-        a ? a.name.split(' ')[0] : 'Free', a && left != null ? h('div', { text: left >= 0 ? left + ' min' : 'Over ' + (-left) }) : null]));
-    })(n);
-    return h('div', { class: 'seats' }, cells);
+    var occ = occupied();
+    return h('div', { class: 'seats' }, allSeats().map(function (id) {
+      var z = seatState(id, occ);
+      return h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [
+        h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free', z.a && z.left != null ? h('div', { text: z.left >= 0 ? z.left + ' min' : 'Over ' + (-z.left) }) : null]);
+    }));
+  }
+  /** The room as it is laid out: tables down the left, seat blocks, console, front desk and entrance. */
+  function roomMap(onPick, picked) {
+    var occ = occupied(), live = {}, kids = [], drawn = {};
+    allSeats().forEach(function (id) { live[id] = true; });
+    var seatBtn = function (id, x, y, w, h2, round) {
+      drawn[id] = true;
+      if (!live[id]) return place(h('button', { type: 'button', class: 'off' + (round ? ' round' : ''), disabled: 'disabled', 'aria-label': seatLabel(id) + ', not in use', text: id }), x, y, w, h2);
+      var z = seatState(id, occ);
+      return place(h('button', { type: 'button', class: z.cls + (round ? ' round' : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, title: z.label,
+        onclick: function () { onPick(id, z.a); } }, [id, z.tag ? h('small', { text: z.tag }) : null]), x, y, w, h2);
+    };
+    MAP_LABELS.forEach(function (l) { var el = h('span', { class: 'lbl', 'aria-hidden': 'true', text: l[0] }); el.style.left = (l[1] / MAP_W * 100) + '%'; el.style.top = (l[2] / MAP_H * 100) + '%'; kids.push(el); });
+    MAP_FIXED.forEach(function (f) { kids.push(place(h('div', { class: 'fix', text: f[0] }), f[1], f[2], f[3], f[4])); });
+    MAP_ROUND.forEach(function (t) { kids.push(seatBtn(t[0], t[1], t[2], 66, 46, true)); });
+    MAP_RECT.forEach(function (t) { kids.push(seatBtn(t[0], t[1], t[2], 74, 38, false)); });
+    MAP_SEATS.forEach(function (t) { kids.push(seatBtn(t[0], t[1], t[2], SEAT_W, SEAT_H, false)); });
+    var extra = allSeats().filter(function (id) { return !drawn[id]; }), out = [h('div', { class: 'roomwrap' }, [h('div', { class: 'room', role: 'group', 'aria-label': 'Room map' }, kids)])];
+    if (extra.length) out.push(h('div', { style: 'margin-top:8px' }, [h('p', { class: 'muted', style: 'margin:0 0 4px', text: 'Seats not drawn on the room map:' }),
+      h('div', { class: 'seats' }, extra.map(function (id) { var z = seatState(id, occ);
+        return h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free']); }))]));
+    return h('div', {}, out);
+  }
+  /** Room map or number grid, with a switch. The choice is remembered on this computer. */
+  function seatPicker(onPick, picked, redraw) {
+    var mode = cfg.seatView === 'grid' ? 'grid' : 'map';
+    var sw = h('div', { class: 'actions noprint', style: 'margin:0 0 8px', role: 'group', 'aria-label': 'Seat view' }, [['map', 'Room map'], ['grid', 'Number grid']].map(function (m) {
+      return h('button', { type: 'button', 'aria-pressed': String(mode === m[0]), text: m[1], onclick: function () { cfg.seatView = m[0]; lsSet(LS_CFG, JSON.stringify(cfg)); redraw(); } });
+    }));
+    return h('div', {}, [sw, mode === 'map' ? roomMap(onPick, picked) : seatGrid(onPick, picked)]);
   }
   function seatsView() {
-    var occ = occupied();
-    return [h('p', { class: 'muted', text: Object.keys(occ).length + ' of ' + cfg.seats + ' seats in use. Green is free, red is taken, yellow has 10 minutes or less. Tables 1 to ' + cfg.paperTables + ' are for paper exams. Tap a taken seat to move the student, release the seat or check them out.' }),
-      seatGrid(function (n, a) { if (a) openDetail(a.id); })];
+    var occ = occupied(), ids = Object.keys(occ), total = allSeats().length;
+    var rows = ids.map(function (id) { return { id: id, a: occ[id], left: timeLeft(occ[id]) }; }).sort(function (p, q) { return (p.left == null ? 1e9 : p.left) - (q.left == null ? 1e9 : q.left); });
+    var kids = [h('p', { class: 'muted', text: ids.length + ' of ' + total + ' places in use (' + cfg.paperTables + ' paper-exam tables, ' + cfg.seats + ' seats). Tap a taken seat to open the student: move them, release the seat or check them out.' }),
+      h('div', { class: 'legend', 'aria-hidden': 'true' }, [h('span', { class: 'k free', text: 'Free' }), h('span', { class: 'k taken', text: 'Taken' }), h('span', { class: 'k soon', text: '10 minutes or less, or over time' })]),
+      seatPicker(function (id, a) { if (a) openDetail(a.id); }, null, render)];
+    kids.push(h('h2', { style: 'font-size:18px;margin:16px 0 6px', text: 'By time left' }));
+    if (!rows.length) kids.push(h('p', { class: 'muted', text: 'Nobody is seated right now.' }));
+    else kids.push(h('table', {}, [h('thead', {}, [h('tr', {}, ['Seat', 'Student', 'Exam', 'Time left', 'Finish by'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+      h('tbody', {}, rows.map(function (r) {
+        var end = endFromSignIn(r.a), closeMin = toMin(cfg.closes);
+        return h('tr', { style: 'cursor:pointer', onclick: function () { openDetail(r.a.id); } }, [
+          h('td', {}, [h('span', { class: 'seat-txt', text: seatLabel(r.id) })]),
+          h('td', {}, [h('button', { type: 'button', class: 'linkish', text: r.a.name, onclick: function (e) { e.stopPropagation(); openDetail(r.a.id); } })]),
+          h('td', { text: [r.a.course, r.a.exam].filter(Boolean).join(' | ') }),
+          h('td', {}, [h('span', { class: 'tag ' + (r.left == null ? '' : r.left <= 10 ? 'flag' : 'ok'), text: r.left == null ? 'No time set' : r.left >= 0 ? hm(r.left) + ' left' : 'Over by ' + hm(-r.left) })]),
+          h('td', { text: end >= 0 ? fmtTime(closeMin >= 0 ? Math.min(end, closeMin) : end) : '' })]);
+      }))]));
+    return kids;
   }
 
   /* ---- student detail: exam info, check in, check out ---- */
@@ -813,8 +911,8 @@
       kids.push(h('h3', { text: mode === 'in' ? 'Check in: who is checking in, and which seat?' : 'Move to which seat?' }));
       if (mode === 'in') kids.push(initialsPicker(draft.by, function (i) { draft.by = i; redo(); }));
       if (mode === 'in' && x && x.handout) kids.push(h('div', { class: 'remind', text: 'Hand out with the exam: ' + x.handout }));
-      if (/paper/i.test(a.modality || (x && x.modality) || '')) kids.push(h('p', { class: 'muted', text: 'Paper exam: use tables 1 to ' + cfg.paperTables + ' first.' }));
-      kids.push(seatGrid(function (n, taker) { draft.seat = n; draft.override = false; draft.taker = taker && taker.id !== a.id ? taker : null; redo(); }, draft.seat));
+      if (/paper/i.test(a.modality || (x && x.modality) || '')) kids.push(h('p', { class: 'muted', text: 'Paper exam: use tables 1T to ' + cfg.paperTables + 'T first.' }));
+      kids.push(seatPicker(function (n, taker) { draft.seat = n; draft.override = false; draft.taker = taker && taker.id !== a.id ? taker : null; redo(); }, draft.seat, redo));
       if (draft.taker) kids.push(h('div', { class: 'remind' }, [seatLabel(draft.seat) + ' is taken by ' + draft.taker.name + '. ',
         h('label', {}, [h('input', { type: 'checkbox', checked: draft.override ? 'checked' : false, onchange: function (e) { draft.override = e.target.checked; redo(); } }), ' Use it anyway'])]));
       var ready = draft.seat && (mode === 'move' || draft.by) && (!draft.taker || draft.override);
@@ -924,9 +1022,9 @@
   function autoSeat(a) {
     var occ = occupied(), order = [], n, x = st.exams[a.examId], paper = /paper/i.test(a.modality || (x && x.modality) || '');
     if (paper) {
-      for (n = 1; n <= cfg.paperTables; n++) order.push(n);
-      for (n = Math.max(cfg.paperOverflowFrom, cfg.paperTables + 1); n <= cfg.seats; n++) order.push(n);
-    } else for (n = cfg.paperTables + 1; n <= cfg.seats; n++) order.push(n);
+      for (n = 1; n <= cfg.paperTables; n++) order.push(n + 'T');          // paper exams: tables first
+      for (n = Math.max(1, cfg.paperOverflowFrom); n <= cfg.seats; n++) order.push(n);   // then the overflow seats
+    } else for (n = 1; n <= cfg.seats; n++) order.push(n);                  // computer exams: numbered seats
     for (var i = 0; i < order.length; i++) if (!occ[String(order[i])]) return String(order[i]);
     return '';
   }
@@ -1171,7 +1269,7 @@
     return [h('div', { class: 'panel', style: 'max-width:620px' }, [
       h('h2', { text: 'Settings' }),
       f('sInit', 'Staff initials (comma separated)', cfg.initials.join(', ')),
-      f('sSeats', 'Number of seats', cfg.seats, 'number'), f('sPaper', 'Paper-exam tables (1 to this number)', cfg.paperTables, 'number'),
+      f('sSeats', 'Numbered seats (1 to this number)', cfg.seats, 'number'), f('sPaper', 'Paper-exam tables (1T to this number)', cfg.paperTables, 'number'),
       f('sClose', 'Closing time (24-hour, HH:MM)', cfg.closes),
       h('div', { class: 'field' }, [h('label', { for: 'sTheme', text: 'Theme' }), theme]),
       f('sStu', 'Student appointment form ID', cfg.studentForm), f('sFac', 'Faculty exam form ID', cfg.facultyForm),
@@ -1183,7 +1281,7 @@
       h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', text: 'Save settings', onclick: function () {
           var next = { initials: $('sInit').value.split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
-            seats: Math.min(200, Math.max(1, Number($('sSeats').value) || 60)), paperTables: Math.max(0, Number($('sPaper').value) || 0),
+            seats: Math.min(200, Math.max(1, Number($('sSeats').value) || 59)), paperTables: Math.max(0, Number($('sPaper').value) || 0),
             closes: toMin($('sClose').value) >= 0 ? $('sClose').value.trim() : cfg.closes, theme: $('sTheme').value,
             studentForm: $('sStu').value.replace(/\D/g, ''), facultyForm: $('sFac').value.replace(/\D/g, ''),
             backend: /^https:\/\//.test($('sBack').value.trim()) ? $('sBack').value.trim() : '',
