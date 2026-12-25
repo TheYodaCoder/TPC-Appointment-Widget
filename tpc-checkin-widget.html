@@ -36,6 +36,11 @@
   .muted { color:var(--muted); font-size:13px; }
   .row { display:flex; gap:12px; align-items:center; width:100%; text-align:left; padding:10px 12px; margin-bottom:6px; background:var(--panel); }
   .row .who { flex:1 1 auto; min-width:0; }
+  button.quietbtn { border-color:transparent; background:none; text-decoration:underline; color:var(--muted); }
+  .simple { border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:0 0 8px; background:var(--bg); }
+  .simple .lbl { display:block; font-size:12px; font-weight:bold; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .simple b { display:block; font-size:22px; line-height:1.3; overflow-wrap:anywhere; } .simple .muted { display:block; margin-top:2px; }
+  .simple.turnin { border-left:6px solid var(--accent); }
   .rowwrap { display:flex; gap:6px; align-items:stretch; margin-bottom:6px; } .rowwrap .row { margin-bottom:0; flex:1 1 auto; min-width:0; }
   .rowgo { flex:0 0 112px; font-weight:bold; color:#fff; border:0; } .rowgo.in { background:#1a7f45; } .rowgo.out { background:#c22f2f; }
   .rowgo:hover { filter:brightness(1.1); }
@@ -898,21 +903,46 @@
       h('button', { type: 'button', text: 'Close', onclick: closeModal })]));
 
     var left = timeLeft(a), end = endFromSignIn(a), closeMin = toMin(cfg.closes);
-    kids.push(dl([['Status', a.status + (a.flags ? ' | ' + a.flags : '')], ['Appointment', fmtDay(a.date) + ', ' + a.start + ' to ' + a.end],
-      ['Time allowed', hm(a.minutes)], ['Seat', a.seat ? seatLabel(a.seat) : ''],
-      ['Checked in', a.inTime ? a.inTime + ' by ' + a.inBy : ''],
-      ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
-      ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
-      ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''], ['Time used', usedText(a)],
-      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam submitted by instructor', x && x.created ? usStamp(x.created) : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
+    /* open the attached exam file right here, so staff do not have to go to another tab */
+    var fileButtons = function () {
+      return h('span', {}, x.files.map(function (f) {
+        return h('button', { type: 'button', style: 'margin:0 6px 4px 0', text: 'Open ' + f.name, onclick: function () { openExamFile(x, f, function (m) { draft.fileMsg = m; redo(); }); } });
+      }).concat(draft.fileMsg ? [h('div', { class: 'muted', role: 'status', text: draft.fileMsg })] : []));
+    };
+    /* two views: Simple info is what staff read to the student; All info is everything on file */
+    var view = st.detailTab === 'all' ? 'all' : 'simple';
+    kids.push(h('div', { class: 'actions viewtabs', style: 'margin:0 0 10px', role: 'group', 'aria-label': 'How much to show' }, [['simple', 'Simple info'], ['all', 'All info']].map(function (t) {
+      return h('button', { type: 'button', 'aria-pressed': String(view === t[0]), text: t[1], onclick: function () { st.detailTab = t[0]; redo(); } });
+    })));
+    if (view === 'simple') {
+      var paper = /paper/i.test(a.modality || (x && x.modality) || ''), turnIn = [];
+      if (paper) turnIn.push('The exam');
+      if (x && x.handoutReturn && x.handout) turnIn.push('The packet or pages handed out (' + x.handout + ')');
+      if (x && x.collect && !/^none$/i.test(x.collect)) turnIn.push(x.collect);
+      var extra = x && a.minutes > Number(x.minutes) ? ' Includes this student\'s extended time.' : '';
+      var big = function (label, value, note, cls) { return h('div', { class: 'simple' + (cls ? ' ' + cls : '') }, [h('span', { class: 'lbl', text: label }), h('b', { text: value }), note ? h('span', { class: 'muted', text: note }) : null]); };
+      kids.push(h('p', { class: 'muted', style: 'margin:0 0 8px', text: [a.exam, a.course, a.instructor].filter(Boolean).join(' | ') + ' | ' + a.status + (a.seat ? ' | ' + seatLabel(a.seat) : '') + (a.flags ? ' | ' + a.flags : '') }));
+      kids.push(big('Length of exam', hm(a.minutes), (isIn(a) && end >= 0 ? 'Finish by ' + fmtTime(Math.min(end, closeMin)) + (left != null ? (left >= 0 ? ', ' + hm(left) + ' left.' : ', over by ' + hm(-left) + '.') : '.') : '') + extra));
+      kids.push(big('Materials allowed', x ? (x.materials && !/^none$/i.test(x.materials) ? x.materials : 'None') : 'No exam on file from the instructor', ''));
+      if (x && x.handout) kids.push(big('Hand out with the exam', x.handout, ''));
+      kids.push(big('Turn in at the end', turnIn.length ? turnIn.join(', ') : 'Nothing to turn in', '', turnIn.length ? 'turnin' : ''));
+    } else {
+      kids.push(dl([['Status', a.status + (a.flags ? ' | ' + a.flags : '')], ['Appointment', fmtDay(a.date) + ', ' + a.start + ' to ' + a.end],
+        ['Time allowed', hm(a.minutes)], ['Seat', a.seat ? seatLabel(a.seat) : ''],
+        ['Checked in', a.inTime ? a.inTime + ' by ' + a.inBy : ''],
+        ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
+        ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
+        ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''], ['Time used', usedText(a)],
+        ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam submitted by instructor', x && x.created ? usStamp(x.created) : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
 
-    kids.push(h('h3', { text: 'Exam information from the instructor' }));
-    if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
-      ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
-      ['Modality', x.modality], ['Hand out with the exam', x.handout ? x.handout + (x.handoutReturn ? ' (collect at check-out and hold for the instructor)' : '') : ''], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
-      ['Exam password', x.password ? passwordCell(x.password) : ''],
-      ['Collect at check-out', x.collect], ['Exam file', x.files && x.files.length ? x.files.map(function (f) { return f.name; }).join(', ') + ' (open it from the To print tab)' : (x.file ? linked(x.file) : '')], ['Comments', x.comments]]));
-    else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
+      kids.push(h('h3', { text: 'Exam information from the instructor' }));
+      if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
+        ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
+        ['Modality', x.modality], ['Hand out with the exam', x.handout ? x.handout + (x.handoutReturn ? ' (collect at check-out and hold for the instructor)' : '') : ''], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
+        ['Exam password', x.password ? passwordCell(x.password) : ''],
+        ['Collect at check-out', x.collect], ['Exam file', x.files && x.files.length ? fileButtons() : (x.file ? linked(x.file) : '')], ['Comments', x.comments]]));
+      else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
+    }
 
     /* --- check-in step --- */
     if (mode === 'in' || mode === 'move') {
@@ -1009,7 +1039,10 @@
       if (a.outTime) btns.push(h('button', { type: 'button', text: 'Edit check-out time', onclick: function () { draft.ed = null; draft.by = ''; redo('editOut'); } }));
       if (!isOut(a)) btns.push(h('button', { type: 'button', text: a.printed ? 'Unmark printed' : 'Mark exam printed', onclick: function () { act({ printed: a.printed ? '' : 'Yes' }); } }));
       btns.push(resendBtn);
-      kids.push(h('div', { class: 'actions' }, btns));
+      /* Simple info keeps only the main buttons; the fixes (clear, edit times, resend, printed) are under All info */
+      var shown = view === 'simple' ? btns.filter(function (b) { return /^(Check in|Check out|Move seat|Assign a seat|Release seat|Mark no-show|Undo no-show|Instructor picked up the exam|File paper exam for pickup)$/.test(b.textContent); }) : btns;
+      if (view === 'simple' && shown.length < btns.length) shown.push(h('button', { type: 'button', class: 'quietbtn', text: 'More actions', onclick: function () { st.detailTab = 'all'; redo(); } }));
+      kids.push(h('div', { class: 'actions' }, shown));
     }
     if (st.busy) kids.push(h('p', { class: 'muted', text: 'Saving...' }));
     if (draft.msg) kids.push(h('p', { class: 'in-txt', role: 'status', text: draft.msg }));
