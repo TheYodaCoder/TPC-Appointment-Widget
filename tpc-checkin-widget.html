@@ -84,6 +84,7 @@
   <button type="button" id="refresh">Refresh</button>
   <button type="button" id="bookBtn">Book for student</button>
   <button type="button" id="codeBtn">Instructor code</button>
+  <button type="button" id="fixBtn">Fix a class</button>
   <span id="loadMsg" class="muted" aria-live="polite"></span>
 </div>
 <div class="bar scanbar" id="scanbar" hidden>
@@ -924,6 +925,40 @@
     if (active && $(active)) $(active).focus();
   }
 
+  /* ---- staff: find any class and open it in the portal to fix what the instructor entered ---- */
+  function openFixClass(d) {
+    var first = !d;
+    d = d || { find: '', list: null, msg: '', busy: false, link: null };
+    var redo = function () { openFixClass(d); };
+    var api = function (params) { return fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(Object.assign({ key: cfg.staffKey }, params)).toString()).then(function (r) { return r.json(); }); };
+    if (first) {
+      if (!cfg.backend || !cfg.staffKey) d.msg = 'Add the link script address and the staff key in Settings first.';
+      else { d.busy = true; api({ action: 'staffclasses' }).then(function (j) { d.busy = false; if (j.ok) d.list = j.classes; else d.msg = j.error || 'The class list could not be loaded.'; redo(); }).catch(function () { d.busy = false; d.msg = 'Could not reach the link script.'; redo(); }); }
+    }
+    var q = norm(d.find), kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Fix a class' }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
+      h('p', { class: 'muted', text: 'Find the class, then open it to fix the Class Number, instructor email, course, student list, extended time or exams. It opens the instructor portal in staff view.' }),
+      h('div', { class: 'field' }, [h('label', { for: 'fxFind', text: 'Search by Class Number, course, instructor or email' }), h('input', { id: 'fxFind', type: 'text', value: d.find, oninput: function (e) { d.find = e.target.value; d.link = null; redo(); } })])];
+    if (d.busy) kids.push(h('p', { class: 'muted', text: 'Loading classes...' }));
+    if (d.link) kids.push(h('p', { role: 'status' }, [h('a', { href: d.link.url, target: '_blank', rel: 'noopener', style: 'font-weight:bold', text: 'Open ' + d.link.label + ' in staff view' }), h('span', { class: 'muted', text: '  The link works for ' + d.link.minutes + ' minutes. Do not share it.' })]));
+    if (d.list) {
+      var hits = d.list.filter(function (c) { return !q || norm([c.crn, c.course, c.instructor, c.email].join(' ')).indexOf(q) >= 0; });
+      kids.push(h('p', { class: 'muted', text: hits.length + ' of ' + d.list.length + ' classes' }));
+      kids.push(h('table', {}, [h('thead', {}, [h('tr', {}, ['Class', 'Instructor', 'Students', 'Exams', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+        h('tbody', {}, hits.slice(0, 60).map(function (c) {
+          var label = (c.course || 'Class') + ' (' + (c.crn || 'no number') + ')';
+          return h('tr', {}, [h('td', { text: label }), h('td', { text: (c.instructor || '(no name)') + ', ' + c.email }), h('td', { text: String(c.students) }), h('td', { text: String(c.exams) }),
+            h('td', {}, [h('button', { type: 'button', 'aria-label': 'Fix ' + label, text: 'Fix', onclick: function () {
+              d.msg = ''; d.link = null;
+              api({ action: 'staffopen', email: c.email, crn: c.crn }).then(function (j) { if (j.ok) d.link = { url: j.url, label: label, minutes: j.minutes }; else d.msg = j.error || 'The class could not be opened.'; redo(); }).catch(function () { d.msg = 'Could not reach the link script.'; redo(); });
+            } })])]);
+        }))]));
+    }
+    if (d.msg) kids.push(h('p', { class: 'error', role: 'alert', text: d.msg }));
+    var active = document.activeElement && document.activeElement.id, pos = active && $(active) ? $(active).selectionStart : null;
+    $('modal').replaceChildren(h('div', { class: 'panel' }, kids)); $('modal').classList.add('on');
+    if (active && $(active)) { $(active).focus(); if (pos != null) try { $(active).setSelectionRange(pos, pos); } catch (e) {} }
+  }
+
   /* ---- book for a student (Staff Assisted) ---- */
   function openBooking(b) {
     b = b || { name: '', email: '', find: '', examId: '', date: st.date, time: '', by: '', err: '', busy: false };
@@ -1073,6 +1108,7 @@
   $('refresh').addEventListener('click', function () { st.loaded = st.demo; loadData().then(render); });
   $('bookBtn').addEventListener('click', function () { openBooking(); });
   $('codeBtn').addEventListener('click', function () { openInstructorCode(); });
+  $('fixBtn').addEventListener('click', function () { openFixClass(); });
   $('camBtn').addEventListener('click', openCamera);
   $('desk').addEventListener('change', function (e) { cfg.desk = e.target.value; lsSet(LS_CFG, JSON.stringify(cfg)); });
   $('scan').addEventListener('keydown', function (e) {
