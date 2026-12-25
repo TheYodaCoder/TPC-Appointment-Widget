@@ -36,6 +36,7 @@
   .muted { color:var(--muted); font-size:13px; }
   .chips, .times { display:flex; flex-wrap:wrap; gap:6px; }
   .chip, .time { padding:8px 10px; border:1px solid var(--line); background:#fff; color:var(--ink); min-width:92px; }
+  .chip { min-width:128px; }
   .chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold; }
   .time.open { background:var(--open); color:var(--open-ink); border-color:#b9dcc3; }
   .time.few { background:var(--few); color:var(--few-ink); border-color:#ecd98f; }
@@ -82,7 +83,7 @@
   }
   function fmtDay(iso) {
     var p = iso.split('-');
-    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + p[1] + '/' + p[2] + '/' + p[0];
   }
   function validEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
 
@@ -91,7 +92,7 @@
     if (!state.exam || !state.date || !state.slot) return '';
     var x = state.exam;
     return ['Exam: ' + clean(x.exam), 'Course: ' + clean(x.course), 'Instructor: ' + clean(x.instructor),
-            'Date: ' + state.date, 'Start: ' + state.slot.t, 'End: ' + state.slot.end, 'Minutes: ' + x.minutes,
+            'Date: ' + state.date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$2/$3/$1'), 'Start: ' + state.slot.t, 'End: ' + state.slot.end, 'Minutes: ' + x.minutes,
             'CRN: ' + state.crn, 'Email: ' + clean(state.email), 'ExamID: ' + (x.id || 'none')].join(' | ');
   }
   function currentValue() { return buildValue() || state.prior; }

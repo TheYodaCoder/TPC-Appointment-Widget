@@ -164,12 +164,15 @@
     var hh = Math.floor(min / 60), mm = min % 60;
     return (hh ? hh + ' h' : '') + (hh && mm ? ' ' : '') + (mm || !hh ? mm + ' min' : '') + (hh ? ' (' + min + ')' : '');
   }
-  function stamp() { return todayIso() + ' ' + fmtTime(nowMin()); }
+  /** Dates are shown and saved as MM/DD/YYYY. Inside the code they are compared as YYYY-MM-DD. */
+  function usDate(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? m[2] + '/' + m[3] + '/' + m[1] : String(d || ''); }
+  function toIso(d) { var m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(String(d || '')); return m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : String(d || '').trim(); }
+  function stamp() { return usDate(todayIso()) + ' ' + fmtTime(nowMin()); }
   /** "2027-02-03 10:02 AM" -> { date, min } */
-  function readStamp(s) { var m = /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(String(s || '')); return m ? { date: m[1], min: toMin(m[2]) } : null; }
+  function readStamp(s) { var m = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\s+(.+)$/.exec(String(s || '')); return m ? { date: toIso(m[1]), min: toMin(m[2]) } : null; }
   function fmtDay(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
-    var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + usDate(iso);
   }
 
   /* ================= Jotform data ================= */
@@ -208,7 +211,7 @@
     a.name = g(r, S.name); a.email = g(r, S.email) || w.email || ''; a.crn = g(r, S.crn) || w.crn || '';
     a.course = g(r, S.course) || w.course || ''; a.instructor = g(r, S.instructor) || w.instructor || '';
     a.exam = g(r, S.exam) || w.exam || ''; a.examId = (g(r, S.examId) || w.examid || '').replace(/\D/g, '');
-    a.modality = g(r, S.modality); a.date = g(r, S.date) || w.date || '';
+    a.modality = g(r, S.modality); a.date = toIso(g(r, S.date) || w.date || '');
     a.start = g(r, S.start) || w.start || ''; a.end = g(r, S.end) || w.end || '';
     a.minutes = Number(g(r, S.minutes) || w.minutes) || 0;
     a.status = g(r, S.status) || 'Booked'; a.flags = g(r, S.flags); a.seat = g(r, S.seat);
@@ -290,7 +293,7 @@
 
   /** Staff Assisted booking: a new appointment on the student form. The link script fills the columns and sends the emails. */
   function createAppt(b) {
-    var x = b.exam, value = ['Exam: ' + x.exam, 'Course: ' + x.course, 'Instructor: ' + x.instructor, 'Date: ' + b.date, 'Start: ' + fmtTime(b.startMin),
+    var x = b.exam, value = ['Exam: ' + x.exam, 'Course: ' + x.course, 'Instructor: ' + x.instructor, 'Date: ' + usDate(b.date), 'Start: ' + fmtTime(b.startMin),
       'End: ' + fmtTime(b.startMin + b.minutes), 'Minutes: ' + b.minutes, 'CRN: ' + x.crn, 'Email: ' + b.email, 'ExamID: ' + x.id].join(' | ').replace(/[\r\n]+/g, ' ');
     var note = 'Staff Assisted: booked for the student by ' + b.by + ' on ' + stamp() + '.';
     var local = { id: 'new' + Date.now(), name: b.name, email: b.email, crn: x.crn, course: x.course, instructor: x.instructor, exam: x.exam, examId: x.id,
@@ -329,12 +332,12 @@
     };
     var r = function (m) { return Math.max(480, Math.floor(m / 15) * 15); };
     st.appts = [
-      mk('1', 'Alex Rivera', '900001', r(n - 80), 90, { status: 'Checked In', seat: '3', inTime: t + ' ' + fmtTime(Math.max(0, n - 82)), inBy: 'JB', printed: 'Yes' }),
-      mk('2', 'Brooke Chen', '900001', r(n - 30), 135, { status: 'Checked In', seat: '5', inTime: t + ' ' + fmtTime(Math.max(0, n - 28)), inBy: 'RW', printed: 'Yes', dsps: 'Yes', accom: 'Reduced-distraction seating' }),
+      mk('1', 'Alex Rivera', '900001', r(n - 80), 90, { status: 'Checked In', seat: '3', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 82)), inBy: 'JB', printed: 'Yes' }),
+      mk('2', 'Brooke Chen', '900001', r(n - 30), 135, { status: 'Checked In', seat: '5', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 28)), inBy: 'RW', printed: 'Yes', dsps: 'Yes', accom: 'Reduced-distraction seating' }),
       mk('3', 'Chris Patel', '900002', r(n + 15), 60),
       mk('4', 'Dee Morgan', '900001', r(n + 30), 90, { printed: 'Yes' }),
       mk('5', 'Eli Brooks', '900002', r(n + 60), 60, { flags: 'Over capacity' }),
-      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: t + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: t + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' })
+      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' })
     ];
   }
 
@@ -542,7 +545,7 @@
       });
       order.sort(function (k1, k2) { return Math.min.apply(null, groups[k1].map(function (a) { return toMin(a.start); })) - Math.min.apply(null, groups[k2].map(function (a) { return toMin(a.start); })); });
       var p = iso.split('-'), dayName = DAY_NAMES[new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
-      kids.push(h('h2', { style: 'font-size:17px;margin:18px 0 6px', text: dayName + ', ' + fmtDay(iso).replace(/^\w+, /, '') + (iso === today ? ' (today)' : '') + ': ' +
+      kids.push(h('h2', { style: 'font-size:17px;margin:18px 0 6px', text: dayName + ', ' + usDate(iso) + (iso === today ? ' (today)' : '') + ': ' +
         order.length + (order.length === 1 ? ' exam, ' : ' exams, ') + list.length + (list.length === 1 ? ' student' : ' students') }));
       if (!order.length) return kids.push(h('p', { class: 'muted', text: 'Nothing booked.' }));
       order.forEach(function (key) {
@@ -623,7 +626,7 @@
     var lines = [['Instructor', 'Course', 'Class Number', 'Exam', 'Student', 'Email', 'Date', 'Start', 'End', 'Allowed Minutes', 'Status'].map(cell).join(',')];
     groups.forEach(function (grp) { grp.rows.forEach(function (r) {
       var a = r.appt || {};
-      lines.push([grp.instructor, grp.course, grp.crn, grp.exam, a.name || r.name, a.email || r.email, a.date, a.start, a.end, a.minutes, r.appt ? a.status + (r.extra ? ' (not on roster)' : '') : 'Not booked'].map(cell).join(','));
+      lines.push([grp.instructor, grp.course, grp.crn, grp.exam, a.name || r.name, a.email || r.email, usDate(a.date), a.start, a.end, a.minutes, r.appt ? a.status + (r.extra ? ' (not on roster)' : '') : 'Not booked'].map(cell).join(','));
     }); });
     var link = h('a', { href: URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' })), download: 'TPC roster ' + todayIso() + '.csv' });
     document.body.appendChild(link); link.click(); link.remove();
@@ -698,7 +701,7 @@
       var ready = draft.seat && (mode === 'move' || draft.by) && (!draft.taker || draft.override);
       kids.push(h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', disabled: !ready || st.busy ? 'disabled' : false, text: mode === 'in' ? 'Check in to ' + (draft.seat ? seatLabel(draft.seat) : 'seat') : 'Move to ' + (draft.seat ? seatLabel(draft.seat) : 'seat'),
-          onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat, notes: (a.notes ? a.notes + ' ' : '') + (a.seat ? 'Moved from ' + seatLabel(a.seat) + ' to ' : 'Seated at ') + seatLabel(draft.seat) + ' by ' + (cfg.desk || 'staff') + ' on ' + stamp() + '.' }); } }),
+          onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat, notes: (a.notes ? a.notes + ' ' : '') + (a.seat ? 'Moved from ' + seatLabel(a.seat) + ' to ' : 'Seated at ') + seatLabel(draft.seat) + ' by ' + (cfg.desk || 'Staff') + ' on ' + stamp() + '.' }); } }),
         h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
     }
     /* --- check-out step --- */
@@ -738,7 +741,7 @@
       var okEdit = /^\d{4}-\d{2}-\d{2}$/.test(ed.date) && newMin >= 0 && draft.by && !bad;
       kids.push(h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', disabled: !okEdit || st.busy ? 'disabled' : false, text: 'Save the corrected time', onclick: function () {
-          var fresh = ed.date + ' ' + fmtTime(newMin), v = {};
+          var fresh = usDate(ed.date) + ' ' + fmtTime(newMin), v = {};
           v[fixIn ? 'inTime' : 'outTime'] = fresh;
           v.notes = (a.notes ? a.notes + ' ' : '') + (fixIn ? 'Check-in' : 'Check-out') + ' time corrected by ' + draft.by + ' on ' + stamp() + ' (was ' + (old || 'blank') + ').';
           draft.ed = null; act(v);
@@ -752,7 +755,7 @@
         btns.push(h('button', { type: 'button', class: 'primary', text: 'Check out', onclick: function () { draft.by = ''; redo('out'); } }));
         btns.push(h('button', { type: 'button', text: a.seat ? 'Move seat' : 'Assign a seat', onclick: function () { redo('move'); } }));
         if (a.seat) btns.push(h('button', { type: 'button', text: 'Release seat', onclick: function () {
-          act({ seat: '', notes: (a.notes ? a.notes + ' ' : '') + seatLabel(a.seat) + ' released by ' + (cfg.desk || 'staff') + ' on ' + stamp() + '.' });
+          act({ seat: '', notes: (a.notes ? a.notes + ' ' : '') + seatLabel(a.seat) + ' released by ' + (cfg.desk || 'Staff') + ' on ' + stamp() + '.' });
         } }));
         btns.push(h('button', { type: 'button', text: 'Clear check-in', onclick: function () { act({ seat: '', inTime: '', inBy: '', status: 'Booked' }); } }));
       } else if (isOut(a)) {
@@ -976,8 +979,8 @@
         [15, 30, 60].map(function (n) { return h('option', { value: n, selected: Number(r.SLOT_MIN) === n ? 'selected' : false, text: n === 60 ? '1 hour' : n + ' minutes' }); }))]));
       kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
       kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
-      kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as YYYY-MM-DD' }),
-        h('textarea', { id: 'rDates', style: 'width:100%;max-width:460px;min-height:90px', oninput: function (e) { r.CLOSED_DATES = e.target.value.split(/[\s,]+/).filter(Boolean); } }, [(r.CLOSED_DATES || []).join('\n')])]));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as MM/DD/YYYY' }),
+        h('textarea', { id: 'rDates', style: 'width:100%;max-width:460px;min-height:90px', oninput: function (e) { r.CLOSED_DATES = e.target.value.split(/[\s,]+/).filter(Boolean).map(toIso); } }, [(r.CLOSED_DATES || []).map(usDate).join('\n')])]));
       kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: R.busy ? 'disabled' : false, text: R.busy ? 'Saving...' : 'Save booking rules', onclick: function () {
         R.busy = true; R.msg = ''; render();
         rulesCall({ save: JSON.stringify(r) }).then(function (j) {
