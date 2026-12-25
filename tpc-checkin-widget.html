@@ -103,7 +103,7 @@
 
   /* ================= settings and storage ================= */
   var LS_CFG = 'tpcFrontDesk.cfg', LS_KEY = 'tpcFrontDesk.key';
-  var DEFAULTS = { backend: '', staffKey: '', desk: '', paperOverflowFrom: 46, api: 'https://api.jotform.com', studentForm: '263555230467055', facultyForm: '263567970752066',
+  var DEFAULTS = { weekDays: [2, 3, 4, 5, 6], backend: '', staffKey: '', desk: '', paperOverflowFrom: 46, api: 'https://api.jotform.com', studentForm: '263555230467055', facultyForm: '263567970752066',
                    initials: ['JB', 'RW', 'JM'], seats: 60, paperTables: 12, closes: '17:00', theme: 'auto' };
   var S = { name: 'Full Name', widget: 'Exam & Appointment', email: 'Student Email', crn: 'Class Number', course: 'Course',
             instructor: 'Instructor', exam: 'Exam Name', examId: 'Exam ID', modality: 'Modality', date: 'Appointment Date',
@@ -408,7 +408,7 @@
   }
 
   /* ================= views ================= */
-  var TABS = [['today', 'Appointments'], ['roster', 'Roster'], ['seats', 'Seats'], ['settings', 'Settings']];
+  var TABS = [['today', 'Appointments'], ['week', 'Week'], ['roster', 'Roster'], ['seats', 'Seats'], ['settings', 'Settings']];
   function unlocked() { return st.demo || !!st.apiKey; }
 
   function render() {
@@ -419,7 +419,7 @@
     $('demoBar').hidden = !st.demo;
     $('lockBtn').hidden = !unlocked();
     $('toolbar').hidden = !unlocked() || st.tab === 'settings';
-    $('day').hidden = st.tab !== 'today';
+    $('day').hidden = st.tab !== 'today' && st.tab !== 'week';
     $('scanbar').hidden = !unlocked() || st.tab === 'settings';
     if (!unlocked()) $('scanMsg').hidden = true;
     var deskSel = $('desk'), want = [''].concat(cfg.initials).join(',');
@@ -434,6 +434,7 @@
     else {
       if (st.error) kids.push(h('p', { class: 'error', role: 'alert', text: st.error }));
       if (st.tab === 'today') kids = kids.concat(todayView());
+      else if (st.tab === 'week') kids = kids.concat(weekView());
       else if (st.tab === 'roster') kids = kids.concat(rosterView());
       else if (st.tab === 'seats') kids = kids.concat(seatsView());
       else kids = kids.concat(settingsView());
@@ -505,6 +506,61 @@
     var kids = [h('p', { class: 'muted', text: fmtDay(st.date) + ': ' + list.length + ' appointments, ' + inNow + ' checked in, ' + done + ' checked out' })];
     if (!list.length) kids.push(h('div', { class: 'panel', text: st.loaded ? 'No appointments match.' : 'Loading...' }));
     return kids.concat(list.map(rowFor));
+  }
+
+  /* ---- week: exams organized per day, Tuesday to Saturday ---- */
+  var DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function shiftDate(iso, days) {
+    var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + days);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function weekDates() {
+    var p = st.date.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), sunday = shiftDate(st.date, -dow);
+    return cfg.weekDays.map(function (n) { return shiftDate(sunday, n); });
+  }
+  function weekView() {
+    var q = norm(st.search), dates = weekDates(), today = todayIso(), kids = [];
+    var go = function (iso) { st.date = iso; $('day').value = iso; render(); };
+    kids.push(h('div', { class: 'actions', style: 'margin:0 0 12px;align-items:center' }, [
+      h('button', { type: 'button', text: 'Previous week', onclick: function () { go(shiftDate(st.date, -7)); } }),
+      h('button', { type: 'button', text: 'This week', onclick: function () { go(today); } }),
+      h('button', { type: 'button', text: 'Next week', onclick: function () { go(shiftDate(st.date, 7)); } }),
+      h('b', { text: fmtDay(dates[0]) + ' to ' + fmtDay(dates[dates.length - 1]) })]));
+    dates.forEach(function (iso) {
+      var list = st.appts.filter(function (a) { return a.date === iso && !hidden(a) && matches(a, q); }), groups = {}, order = [];
+      list.forEach(function (a) {
+        var key = a.examId || norm(a.exam + '|' + a.instructor);
+        if (!groups[key]) { groups[key] = []; order.push(key); }
+        groups[key].push(a);
+      });
+      order.sort(function (k1, k2) { return Math.min.apply(null, groups[k1].map(function (a) { return toMin(a.start); })) - Math.min.apply(null, groups[k2].map(function (a) { return toMin(a.start); })); });
+      var p = iso.split('-'), dayName = DAY_NAMES[new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
+      kids.push(h('h2', { style: 'font-size:17px;margin:18px 0 6px', text: dayName + ', ' + fmtDay(iso).replace(/^\w+, /, '') + (iso === today ? ' (today)' : '') + ': ' +
+        order.length + (order.length === 1 ? ' exam, ' : ' exams, ') + list.length + (list.length === 1 ? ' student' : ' students') }));
+      if (!order.length) return kids.push(h('p', { class: 'muted', text: 'Nothing booked.' }));
+      order.forEach(function (key) {
+        var rows = groups[key].slice().sort(function (a, b) { return toMin(a.start) - toMin(b.start) || a.name.localeCompare(b.name); });
+        var a0 = rows[0], x = st.exams[a0.examId], modality = a0.modality || (x && x.modality) || '';
+        var needsPrint = /paper/i.test(modality) || !!(x && x.handout), printed = rows.filter(function (a) { return a.printed; }).length;
+        var ends = Math.max.apply(null, rows.map(function (a) { return toMin(a.end); }));
+        var tags = [];
+        if (modality) tags.push(h('span', { class: 'tag', text: modality }));
+        if (x && x.handout) tags.push(h('span', { class: 'tag flag', text: 'Packet: ' + x.handout }));
+        if (needsPrint) tags.push(h('span', { class: 'tag ' + (printed === rows.length ? 'ok' : 'flag'), text: (printed === rows.length ? '\u2713 ' : '') + 'Printed ' + printed + ' of ' + rows.length }));
+        if (!x) tags.push(h('span', { class: 'tag flag', text: 'No exam on file' }));
+        kids.push(h('div', { class: 'panel' }, [
+          h('h3', { style: 'margin-top:0', text: [a0.course, a0.exam, a0.instructor].filter(Boolean).join(' | ') }),
+          h('div', { class: 'muted', text: rows.length + (rows.length === 1 ? ' student' : ' students') + ', ' + a0.start + ' to ' + (ends >= 0 ? fmtTime(ends) : a0.end) }),
+          h('div', { style: 'margin:4px 0' }, tags),
+          h('table', {}, [h('thead', {}, [h('tr', {}, ['Time', 'Student', 'Allowed', 'Status'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+            h('tbody', {}, rows.map(function (a) {
+              return h('tr', {}, [h('td', { text: a.start + ' to ' + a.end }),
+                h('td', {}, [h('button', { type: 'button', style: 'border:0;padding:0;text-decoration:underline;background:none', text: a.name || '(no name)', onclick: function () { openDetail(a.id); } })]),
+                h('td', { text: hm(a.minutes) }), h('td', { text: a.status + (a.seat ? ', ' + seatLabel(a.seat) : '') + (a.flags ? ' (' + a.flags + ')' : '') })]);
+            }))])]));
+      });
+    });
+    return kids;
   }
 
   /* ---- roster: every student under each instructor and exam ---- */
@@ -856,6 +912,7 @@
       f('sClose', 'Closing time (24-hour, HH:MM)', cfg.closes),
       h('div', { class: 'field' }, [h('label', { for: 'sTheme', text: 'Theme' }), theme]),
       f('sStu', 'Student appointment form ID', cfg.studentForm), f('sFac', 'Faculty exam form ID', cfg.facultyForm),
+      f('sWeek', 'Days shown in the Week view', cfg.weekDays.map(function (n) { return DAY_NAMES[n].slice(0, 3); }).join(', ')),
       f('sOver', 'Paper overflow seats start at', cfg.paperOverflowFrom, 'number'),
       f('sBack', 'Link script web app URL (sends Staff Assisted emails right away)', cfg.backend),
       f('sKey', 'Staff key (same phrase as TPC_STAFF_KEY in the link script; needed for instructor codes)', cfg.staffKey, 'password'),
@@ -867,6 +924,7 @@
             closes: toMin($('sClose').value) >= 0 ? $('sClose').value.trim() : cfg.closes, theme: $('sTheme').value,
             studentForm: $('sStu').value.replace(/\D/g, ''), facultyForm: $('sFac').value.replace(/\D/g, ''),
             backend: /^https:\/\//.test($('sBack').value.trim()) ? $('sBack').value.trim() : '',
+            weekDays: (function () { var out = []; $('sWeek').value.split(/[\s,]+/).forEach(function (w) { DAY_NAMES.forEach(function (n, i) { if (w && n.toLowerCase().indexOf(w.toLowerCase().slice(0, 3)) === 0 && out.indexOf(i) < 0) out.push(i); }); }); return out.length ? out.sort() : cfg.weekDays; })(),
             staffKey: $('sKey').value, paperOverflowFrom: Math.max(1, Number($('sOver').value) || 46),
             api: /^https:\/\//.test($('sApi').value.trim()) ? $('sApi').value.trim().replace(/\/+$/, '') : cfg.api };
           cfg = Object.assign({}, cfg, next);
