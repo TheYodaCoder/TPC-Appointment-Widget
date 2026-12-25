@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPC Front Desk Check-In</title>
+<!--
+  TPC Front Desk Check-In widget (staff side). Made by Justin B.
+  Reads the [STUDENT] appointment form and the [FACULTY] exam form with the staff member's
+  own Jotform API key. The key is encrypted with a PIN and stored only in this browser.
+  No student names are shown until the key is unlocked.
+  Runs as a normal page (GitHub Pages) or as a Jotform iFrame widget.
+-->
+<script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
+<style>
+  :root { --bg:#f6f3f3; --panel:#fff; --ink:#1D1B1B; --muted:#5d5a5a; --line:#d8d4d4; --accent:#9D2235;
+          --in:#1b7f3b; --out:#b3261e; --warn:#9a6b00; --free-bg:#e6f4ea; --taken-bg:#fde7e5; --soon-bg:#fff4cc; }
+  [data-theme="dark"] { --bg:#161414; --panel:#221f1f; --ink:#f1eded; --muted:#b3adad; --line:#3d3838; --accent:#e0667a;
+          --in:#5fd083; --out:#ff8a80; --warn:#f2c14e; --free-bg:#17361f; --taken-bg:#4a1f1c; --soon-bg:#4a3c0f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0 8px 0 0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  button { font:inherit; cursor:pointer; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:7px 12px; }
+  button:focus-visible, input:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold; }
+  [data-theme="dark"] button.primary { color:#161414; }
+  button[aria-pressed="true"], nav button[aria-current="page"] { border-color:var(--accent); box-shadow:inset 0 -3px 0 var(--accent); font-weight:bold; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input, select, textarea { font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:10px 14px; }
+  .bar input[type="search"] { flex:1 1 220px; }
+  .spacer { flex:1; }
+  main { padding:0 14px 30px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:12px; align-items:center; width:100%; text-align:left; padding:10px 12px; margin-bottom:6px; background:var(--panel); }
+  .row .who { flex:1 1 auto; min-width:0; }
+  .row b { display:block; }
+  .dot { width:14px; height:14px; border-radius:50%; flex:0 0 14px; border:2px solid var(--muted); }
+  .dot.in { background:var(--in); border-color:var(--in); } .dot.out { background:var(--out); border-color:var(--out); } .dot.booked { background:var(--muted); }
+  .tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; border:1px solid var(--line); margin-right:4px; white-space:nowrap; }
+  .tag.ok { color:var(--in); border-color:var(--in); } .tag.flag { color:var(--warn); border-color:var(--warn); }
+  .seat-txt { color:var(--accent); font-weight:bold; } .in-txt { color:var(--in); font-weight:bold; } .out-txt { color:var(--out); font-weight:bold; }
+  .right { text-align:right; white-space:nowrap; font-size:13px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
+  .panel h2 { font-size:16px; margin:0 0 8px; } .panel h3 { font-size:14px; margin:12px 0 4px; }
+  dl { display:grid; grid-template-columns:minmax(120px, 30%) 1fr; gap:4px 12px; margin:0; }
+  dt { color:var(--muted); font-size:13px; } dd { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .remind { border:2px solid var(--warn); background:var(--soon-bg); border-radius:6px; padding:10px; margin:10px 0; font-weight:bold; }
+  .seats { display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px; }
+  .seat { padding:6px 4px; text-align:center; font-size:12px; min-height:54px; background:var(--free-bg); }
+  .seat b { display:block; font-size:15px; } .seat.taken { background:var(--taken-bg); } .seat.soon { background:var(--soon-bg); }
+  .seat[aria-pressed="true"] { outline:3px solid var(--accent); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; overflow:auto; padding:20px 10px; z-index:5; }
+  #modal.on { display:block; } #modal .panel { max-width:760px; margin:0 auto; }
+  .field { margin-bottom:10px; } .field label { display:block; font-weight:bold; font-size:13px; margin-bottom:3px; } .field input, .field select { width:100%; max-width:460px; }
+  .error { color:var(--out); font-weight:bold; }
+  .scanbar { padding-top:0; } .scanbar input { flex:1 1 320px; border:2px solid var(--accent); }
+  #scanMsg { margin:0 14px 10px; padding:14px 16px; border-radius:8px; font-size:18px; font-weight:bold; border:2px solid; }
+  #scanMsg.in { color:var(--in); border-color:var(--in); background:var(--free-bg); }
+  #scanMsg.out { color:var(--out); border-color:var(--out); background:var(--taken-bg); }
+  #scanMsg.warn { color:var(--warn); border-color:var(--warn); background:var(--soon-bg); }
+  #scanMsg small { display:block; font-size:14px; font-weight:normal; color:var(--ink); }
+  video { width:100%; max-height:60vh; background:#000; border-radius:8px; }
+  .bigcode { font-size:44px; letter-spacing:8px; font-weight:bold; text-align:center; padding:12px; }
+  .demo { background:var(--soon-bg); color:var(--warn); padding:6px 14px; font-size:13px; }
+  table { border-collapse:collapse; width:100%; } th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); font-size:14px; } th { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TPC Front Desk</h1>
+  <nav id="tabs" aria-label="Views"></nav>
+  <span class="spacer"></span>
+  <span id="clock" class="muted"></span>
+  <button type="button" id="lockBtn">Lock</button>
+</header>
+<div id="demoBar" class="demo" hidden>Sample data. Nothing is saved. Add your API key in Settings to go live.</div>
+<div class="bar" id="toolbar" hidden>
+  <input type="date" id="day" aria-label="Appointment date">
+  <input type="search" id="search" placeholder="Search name, exam, instructor or class number" aria-label="Search">
+  <button type="button" id="refresh">Refresh</button>
+  <button type="button" id="bookBtn">Book for student</button>
+  <button type="button" id="codeBtn">Instructor code</button>
+  <span id="loadMsg" class="muted" aria-live="polite"></span>
+</div>
+<div class="bar scanbar" id="scanbar" hidden>
+  <label for="scan"><b>Scan</b></label>
+  <input type="text" id="scan" autocomplete="off" placeholder="Scan the appointment QR code here (first scan checks in, second checks out)">
+  <button type="button" id="camBtn">Use camera</button>
+  <label for="desk">At the desk</label>
+  <select id="desk"></select>
+</div>
+<div id="scanMsg" role="status" aria-live="assertive" hidden></div>
+<main id="view"></main>
+<div id="modal" role="dialog" aria-modal="true"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= settings and storage ================= */
+  var LS_CFG = 'tpcFrontDesk.cfg', LS_KEY = 'tpcFrontDesk.key';
+  var DEFAULTS = { backend: '', staffKey: '', desk: '', paperOverflowFrom: 46, api: 'https://api.jotform.com', studentForm: '263555230467055', facultyForm: '263567970752066',
+                   initials: ['JB', 'RW', 'JM'], seats: 60, paperTables: 12, closes: '17:00', theme: 'auto' };
+  var S = { name: 'Full Name', widget: 'Exam & Appointment', email: 'Student Email', crn: 'Class Number', course: 'Course',
+            instructor: 'Instructor', exam: 'Exam Name', examId: 'Exam ID', modality: 'Modality', date: 'Appointment Date',
+            start: 'Start Time', end: 'End Time', minutes: 'Allowed Minutes', status: 'Status', flags: 'Flags', seat: 'Seat',
+            inTime: 'Check-In Time', inBy: 'Checked In By', outTime: 'Check-Out Time', outBy: 'Checked Out By',
+            printed: 'Exam Printed', notes: 'Staff Notes', type: 'Exam Type', filing: 'Exam Filing', makeup: 'Is this a make-up exam?', dsps: 'Are you enrolled in DSPS?',
+            accom: 'Accommodations', accomOther: 'Other accommodation' };
+  var F = { instructor: 'Instructor Name', instructorEmail: 'Instructor Email', phone: 'Instructor Phone Number', course: 'Course',
+            crn: 'Class Number', exam: 'Exam Name', start: 'Exam Start Date', due: 'Exam Due Date', minutes: 'Length of Test (Minutes)',
+            modality: 'Exam Modality', students: 'Students', materials: 'Materials Allowed', lms: 'Learning Management System (LMS)',
+            sites: 'Allowed Websites', startHow: 'Start Instructions', collect: 'Collect at Check-Out', file: 'Exam File',
+            comments: 'Comments for Proctoring Staff' };
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function loadCfg() { var c = {}; try { c = JSON.parse(lsGet(LS_CFG) || '{}'); } catch (e) { c = {}; } return Object.assign({}, DEFAULTS, c); }
+
+  var cfg = loadCfg();
+  var st = { apiKey: '', demo: false, tab: 'today', date: '', search: '', appts: [], exams: {}, qidS: {}, loaded: false, error: '', busy: false };
+
+  /* ================= API key encryption (AES-GCM, key from PIN) ================= */
+  function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
+  function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  function pinKey(pin, salt) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 200000, hash: 'SHA-256' }, base,
+                                     { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    });
+  }
+  function sealKey(apiKey, pin) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    return pinKey(pin, salt).then(function (k) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(apiKey));
+    }).then(function (ct) { return lsSet(LS_KEY, JSON.stringify({ salt: b64(salt), iv: b64(iv), ct: b64(ct) })); });
+  }
+  function openKey(pin) {
+    var box = JSON.parse(lsGet(LS_KEY));
+    return pinKey(pin, unb64(box.salt)).then(function (k) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, k, unb64(box.ct));
+    }).then(function (pt) { return new TextDecoder().decode(pt); });
+  }
+
+  /* ================= time helpers ================= */
+  function pad(n) { return ('0' + n).slice(-2); }
+  function todayIso() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function toMin(t) {
+    var m = /^\s*(\d{1,2}):(\d{2})\s*([AaPp])?\.?[Mm]?\.?\s*$/.exec(String(t || ''));
+    if (!m) return -1;
+    var hh = Number(m[1]), mi = Number(m[2]);
+    if (m[3]) { var pm = m[3].toLowerCase() === 'p'; if (hh === 12) hh = pm ? 12 : 0; else if (pm) hh += 12; }
+    return hh > 23 || mi > 59 ? -1 : hh * 60 + mi;
+  }
+  function fmtTime(min) { var hh = Math.floor(min / 60); return ((hh % 12) || 12) + ':' + pad(min % 60) + (hh >= 12 ? ' PM' : ' AM'); }
+  /** 135 -> "2 h 15 min (135)" */
+  function hm(min) {
+    min = Math.max(0, Math.round(min));
+    var hh = Math.floor(min / 60), mm = min % 60;
+    return (hh ? hh + ' h' : '') + (hh && mm ? ' ' : '') + (mm || !hh ? mm + ' min' : '') + (hh ? ' (' + min + ')' : '');
+  }
+  function stamp() { return todayIso() + ' ' + fmtTime(nowMin()); }
+  /** "2027-02-03 10:02 AM" -> { date, min } */
+  function readStamp(s) { var m = /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(String(s || '')); return m ? { date: m[1], min: toMin(m[2]) } : null; }
+  function fmtDay(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
+    var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  /* ================= Jotform data ================= */
+  function norm(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' '); }
+  var SKIP = { control_head: 1, control_text: 1, control_button: 1, control_divider: 1, control_pagebreak: 1 };
+
+  function answerText(ans) {
+    var a = ans.answer;
+    if (a == null || a === '') return '';
+    if (typeof a !== 'object') return String(a).trim();
+    if (a.year && a.month && a.day) return a.year + '-' + pad(a.month) + '-' + pad(a.day);
+    if (a.first !== undefined || a.last !== undefined) return [a.first, a.last].filter(Boolean).join(' ').trim();
+    if (Array.isArray(a)) return a.join(', ');
+    if (ans.prettyFormat) return String(ans.prettyFormat).replace(/<[^>]+>/g, ' ').trim();
+    return Object.keys(a).map(function (k) { return a[k]; }).filter(Boolean).join(' ').trim();
+  }
+  function flat(sub) {
+    var row = { _id: String(sub.id) };
+    Object.keys(sub.answers || {}).forEach(function (qid) {
+      var ans = sub.answers[qid], label = norm(ans.text);
+      if (label && !SKIP[ans.type]) row[label] = answerText(ans);
+    });
+    return row;
+  }
+  function parseWidget(str) {
+    var out = {};
+    String(str || '').split('|').forEach(function (part) {
+      var i = part.indexOf(':'); if (i > 0) out[norm(part.slice(0, i)).replace(/ /g, '')] = part.slice(i + 1).trim();
+    });
+    return out;
+  }
+  function g(row, label) { return row[norm(label)] || ''; }
+
+  function toAppt(r) {
+    var w = parseWidget(g(r, S.widget)), a = { id: r._id };
+    a.name = g(r, S.name); a.email = g(r, S.email) || w.email || ''; a.crn = g(r, S.crn) || w.crn || '';
+    a.course = g(r, S.course) || w.course || ''; a.instructor = g(r, S.instructor) || w.instructor || '';
+    a.exam = g(r, S.exam) || w.exam || ''; a.examId = (g(r, S.examId) || w.examid || '').replace(/\D/g, '');
+    a.modality = g(r, S.modality); a.date = g(r, S.date) || w.date || '';
+    a.start = g(r, S.start) || w.start || ''; a.end = g(r, S.end) || w.end || '';
+    a.minutes = Number(g(r, S.minutes) || w.minutes) || 0;
+    a.status = g(r, S.status) || 'Booked'; a.flags = g(r, S.flags); a.seat = g(r, S.seat);
+    a.inTime = g(r, S.inTime); a.inBy = g(r, S.inBy); a.outTime = g(r, S.outTime); a.outBy = g(r, S.outBy);
+    a.printed = g(r, S.printed); a.notes = g(r, S.notes); a.type = g(r, S.type); a.filing = g(r, S.filing);
+    a.makeup = g(r, S.makeup); a.dsps = g(r, S.dsps); a.accom = [g(r, S.accom), g(r, S.accomOther)].filter(Boolean).join('; ');
+    return a;
+  }
+  /** The instructor's Students field: "For: Individual" then "* Name, email, multiplier" lines (* = this exam is for them). */
+  function parseStudents(text) {
+    var scope = 'class', list = [], seen = {};
+    String(text || '').split(/\r?\n|\s*;\s*/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var f = /^for\s*:\s*(.*)$/i.exec(line);
+      if (f) { scope = /indiv/i.test(f[1]) ? 'individual' : 'class'; return; }
+      var picked = line.charAt(0) === '*';
+      if (picked) line = line.slice(1).trim();
+      var m = /[^\s,;<>()]+@[^\s,;<>()]+\.[^\s,;<>()]+/.exec(line);
+      if (!m || seen[m[0].toLowerCase()]) return;
+      seen[m[0].toLowerCase()] = true;
+      var x = /(\d+(?:\.\d+)?)\s*x?\s*$/i.exec(line.slice(m.index + m[0].length)), mult = x ? Number(x[1]) : 1;
+      list.push({ name: line.slice(0, m.index).replace(/[\s,<(]+$/, '').trim(), email: m[0].toLowerCase(), multiplier: mult >= 1 && mult <= 5 ? mult : 1, picked: picked });
+    });
+    if (scope === 'individual' && !list.some(function (e) { return e.picked; })) list.forEach(function (e) { e.picked = true; });
+    return { scope: scope, list: list };
+  }
+  function toExam(r) {
+    var x = { id: r._id }; Object.keys(F).forEach(function (k) { x[k] = g(r, F[k]); });
+    var p = parseStudents(x.students); x.scope = p.scope;
+    x.roster = p.list.filter(function (e) { return p.scope === 'class' || e.picked; });   // students who may book this exam
+    x.all = p.list;
+    return x;
+  }
+
+  function apiGet(path) {
+    var sep = path.indexOf('?') < 0 ? '?' : '&';
+    return fetch(cfg.api + path + sep + 'apiKey=' + encodeURIComponent(st.apiKey)).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.responseCode !== 200) throw new Error(j.message || 'Jotform refused the request');
+      return j.content;
+    });
+  }
+  function allSubs(formId) {
+    var out = [];
+    function page(offset) {
+      return apiGet('/form/' + formId + '/submissions?limit=1000&offset=' + offset + '&orderby=created_at').then(function (list) {
+        list.forEach(function (s) { if (s.status !== 'DELETED') out.push(flat(s)); });
+        return list.length === 1000 ? page(offset + 1000) : out;
+      });
+    }
+    return page(0);
+  }
+  function loadData() {
+    if (st.demo) { if (!st.loaded) demoData(); st.loaded = true; return Promise.resolve(); }
+    setMsg('Loading...');
+    return Promise.all([apiGet('/form/' + cfg.studentForm + '/questions'), allSubs(cfg.studentForm), allSubs(cfg.facultyForm)]).then(function (res) {
+      st.qidS = {}; st.qtypeS = {};
+      Object.keys(res[0]).forEach(function (k) { var q = res[0][k]; if (!SKIP[q.type]) { st.qidS[norm(q.text)] = q.qid || k; st.qtypeS[norm(q.text)] = q.type; } });
+      st.appts = res[1].map(toAppt);
+      st.exams = {}; res[2].forEach(function (r) { st.exams[r._id] = toExam(r); });
+      st.loaded = true; st.error = ''; setMsg('Updated ' + fmtTime(nowMin()));
+    }).catch(function (e) { st.error = 'Could not load from Jotform: ' + e.message; setMsg(''); });
+  }
+  /** Write fields on one appointment. values: { fieldKeyInS: value } */
+  function save(appt, values) {
+    var apply = function () { Object.keys(values).forEach(function (k) { appt[k] = values[k]; }); };
+    if (st.demo) { apply(); return Promise.resolve(); }
+    var body = new URLSearchParams(), missing = [];
+    Object.keys(values).forEach(function (k) {
+      var qid = st.qidS[norm(S[k])];
+      if (qid) body.append('submission[' + qid + ']', values[k]); else missing.push(S[k]);
+    });
+    if (missing.length) return Promise.reject(new Error('The student form has no field named: ' + missing.join(', ')));
+    return fetch(cfg.api + '/submission/' + appt.id + '?apiKey=' + encodeURIComponent(st.apiKey), { method: 'POST', body: body })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.responseCode !== 200) throw new Error(j.message || 'Save failed'); apply(); });
+  }
+
+  /** Staff Assisted booking: a new appointment on the student form. The link script fills the columns and sends the emails. */
+  function createAppt(b) {
+    var x = b.exam, value = ['Exam: ' + x.exam, 'Course: ' + x.course, 'Instructor: ' + x.instructor, 'Date: ' + b.date, 'Start: ' + fmtTime(b.startMin),
+      'End: ' + fmtTime(b.startMin + b.minutes), 'Minutes: ' + b.minutes, 'CRN: ' + x.crn, 'Email: ' + b.email, 'ExamID: ' + x.id].join(' | ').replace(/[\r\n]+/g, ' ');
+    var note = 'Staff Assisted: booked for the student by ' + b.by + ' on ' + stamp() + '.';
+    var local = { id: 'new' + Date.now(), name: b.name, email: b.email, crn: x.crn, course: x.course, instructor: x.instructor, exam: x.exam, examId: x.id,
+      modality: x.modality, date: b.date, start: fmtTime(b.startMin), end: fmtTime(b.startMin + b.minutes), minutes: b.minutes, status: 'Booked', flags: 'Staff Assisted',
+      seat: '', inTime: '', inBy: '', outTime: '', outBy: '', printed: '', notes: note, type: '', filing: '', makeup: '', dsps: '', accom: '' };
+    if (st.demo) { st.appts.push(local); return Promise.resolve(local); }
+    var body = new URLSearchParams(), q = function (k) { return st.qidS[norm(S[k])]; };
+    if (!q('name') || !q('widget') || !q('flags') || !q('notes')) return Promise.reject(new Error('The student form is missing Full Name, Exam & Appointment, Flags or Staff Notes.'));
+    if (st.qtypeS[norm(S.name)] === 'control_fullname') {
+      var parts = b.name.trim().split(/\s+/);
+      body.append('submission[' + q('name') + '_first]', parts.shift()); body.append('submission[' + q('name') + '_last]', parts.join(' '));
+    } else body.append('submission[' + q('name') + ']', b.name);
+    body.append('submission[' + q('widget') + ']', value); body.append('submission[' + q('flags') + ']', 'Staff Assisted'); body.append('submission[' + q('notes') + ']', note);
+    return fetch(cfg.api + '/form/' + cfg.studentForm + '/submissions?apiKey=' + encodeURIComponent(st.apiKey), { method: 'POST', body: body })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.responseCode !== 200) throw new Error(j.message || 'Booking failed');
+        local.id = String(j.content.submissionID); st.appts.push(local);
+        if (!cfg.backend) { local.notes += ' Add the link script address in Settings so emails go out right away.'; return local; }
+        // have the link script fill the columns and send the emails now, not on its next sweep
+        return fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + 'action=process&id=' + local.id)
+          .then(function () { return loadData(); }).catch(function () { /* the script's own sweep picks it up within a minute */ })
+          .then(function () { return st.appts.filter(function (a) { return a.id === local.id; })[0] || local; });
+      });
+  }
+
+  function demoData() {
+    var t = todayIso(), n = nowMin();
+    st.exams = {
+      '900001': { id: '900001', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', startHow: 'Hand out the printed exam and one formula sheet.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
+      '900002': { id: '900002', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test. Password: sample.', collect: '', comments: 'Lockdown browser required.', scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
+    };
+    var mk = function (id, name, examId, startMin, minutes, extra) {
+      var x = st.exams[examId];
+      return Object.assign({ id: id, name: name, email: name.split(' ')[0].toLowerCase() + '@example.edu', crn: x.crn, course: x.course, instructor: x.instructor, exam: x.exam, examId: examId, modality: x.modality, date: t, start: fmtTime(startMin), end: fmtTime(startMin + minutes), minutes: minutes, status: 'Booked', flags: '', seat: '', inTime: '', inBy: '', outTime: '', outBy: '', printed: '', notes: '', type: '', filing: '', makeup: 'No', dsps: 'No', accom: '' }, extra || {});
+    };
+    var r = function (m) { return Math.max(480, Math.floor(m / 15) * 15); };
+    st.appts = [
+      mk('1', 'Alex Rivera', '900001', r(n - 80), 90, { status: 'Checked In', seat: '3', inTime: t + ' ' + fmtTime(Math.max(0, n - 82)), inBy: 'JB', printed: 'Yes' }),
+      mk('2', 'Brooke Chen', '900001', r(n - 30), 135, { status: 'Checked In', seat: '5', inTime: t + ' ' + fmtTime(Math.max(0, n - 28)), inBy: 'RW', printed: 'Yes', dsps: 'Yes', accom: 'Reduced-distraction seating' }),
+      mk('3', 'Chris Patel', '900002', r(n + 15), 60),
+      mk('4', 'Dee Morgan', '900001', r(n + 30), 90, { printed: 'Yes' }),
+      mk('5', 'Eli Brooks', '900002', r(n + 60), 60, { flags: 'Over capacity' }),
+      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: t + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: t + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' })
+    ];
+  }
+
+  /* ================= derived values ================= */
+  function isIn(a) { return /^checked in/i.test(a.status); }
+  function isOut(a) { return /^checked out/i.test(a.status); }
+  function hidden(a) { return /^(replaced|cancel)/i.test(a.status); }
+  /** Minutes left for a checked-in student today (allowed time runs from sign-in). null when unknown. */
+  function timeLeft(a) {
+    var s = readStamp(a.inTime);
+    if (!isIn(a) || !s || s.date !== todayIso() || s.min < 0 || !a.minutes) return null;
+    return s.min + a.minutes - nowMin();
+  }
+  function endFromSignIn(a) { var s = readStamp(a.inTime); return s && s.min >= 0 && a.minutes ? s.min + a.minutes : -1; }
+  function occupied() {
+    var map = {}, today = todayIso();
+    st.appts.forEach(function (a) { var s = readStamp(a.inTime); if (isIn(a) && a.seat && s && s.date === today) map[a.seat] = a; });
+    return map;
+  }
+  function seatLabel(n) { return (Number(n) <= cfg.paperTables ? 'Table ' : 'Seat ') + n; }
+  function matches(a, q) { return !q || norm([a.name, a.exam, a.course, a.instructor, a.crn, a.email].join(' ')).indexOf(q) >= 0; }
+
+  /* ================= DOM helpers ================= */
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') el.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function $(id) { return document.getElementById(id); }
+  function setMsg(t) { $('loadMsg').textContent = t; }
+  function dl(pairs) {
+    var kids = [];
+    pairs.forEach(function (p) { if (p[1]) { kids.push(h('dt', { text: p[0] })); kids.push(h('dd', {}, [p[1]])); } });
+    return h('dl', {}, kids);
+  }
+  /** Text with any https links made clickable (exam files). */
+  function linked(text) {
+    var span = h('span', {});
+    String(text).split(/(https:\/\/[^\s,]+)/).forEach(function (part) {
+      if (/^https:\/\//.test(part)) span.appendChild(h('a', { href: part, target: '_blank', rel: 'noopener', text: 'Open file' }));
+      else if (part) span.appendChild(document.createTextNode(part));
+    });
+    return span;
+  }
+  function applyTheme() {
+    var dark = cfg.theme === 'dark' || (cfg.theme === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+
+  /* ================= views ================= */
+  var TABS = [['today', 'Appointments'], ['roster', 'Roster'], ['seats', 'Seats'], ['settings', 'Settings']];
+  function unlocked() { return st.demo || !!st.apiKey; }
+
+  function render() {
+    applyTheme();
+    $('tabs').replaceChildren.apply($('tabs'), unlocked() ? TABS.map(function (t) {
+      return h('button', { type: 'button', 'aria-current': st.tab === t[0] ? 'page' : false, text: t[1], onclick: function () { st.tab = t[0]; render(); } });
+    }) : []);
+    $('demoBar').hidden = !st.demo;
+    $('lockBtn').hidden = !unlocked();
+    $('toolbar').hidden = !unlocked() || st.tab === 'settings';
+    $('day').hidden = st.tab !== 'today';
+    $('scanbar').hidden = !unlocked() || st.tab === 'settings';
+    if (!unlocked()) $('scanMsg').hidden = true;
+    var deskSel = $('desk'), want = [''].concat(cfg.initials).join(',');
+    if (deskSel.getAttribute('data-list') !== want) {
+      deskSel.setAttribute('data-list', want);
+      deskSel.replaceChildren.apply(deskSel, [h('option', { value: '', text: 'Choose' })].concat(cfg.initials.map(function (i) { return h('option', { value: i, text: i }); })));
+    }
+    deskSel.value = cfg.initials.indexOf(cfg.desk) >= 0 ? cfg.desk : '';
+    $('clock').textContent = fmtTime(nowMin());
+    var view = $('view'), kids = [];
+    if (!unlocked()) kids = lockScreen();
+    else {
+      if (st.error) kids.push(h('p', { class: 'error', role: 'alert', text: st.error }));
+      if (st.tab === 'today') kids = kids.concat(todayView());
+      else if (st.tab === 'roster') kids = kids.concat(rosterView());
+      else if (st.tab === 'seats') kids = kids.concat(seatsView());
+      else kids = kids.concat(settingsView());
+    }
+    view.replaceChildren.apply(view, kids);
+  }
+
+  /* ---- lock / first-time setup ---- */
+  function lockScreen() {
+    var has = !!lsGet(LS_KEY), err = h('p', { class: 'error', role: 'alert' });
+    var pin = h('input', { type: 'password', id: 'pin', autocomplete: 'off', inputmode: 'numeric' });
+    var kids = [h('h2', { text: has ? 'Unlock' : 'Set up this computer' })];
+    if (has) {
+      var go = function () {
+        openKey(pin.value).then(function (key) { st.apiKey = key; st.demo = false; st.loaded = false; start(); })
+          .catch(function () { err.textContent = 'That PIN did not unlock the key.'; });
+      };
+      pin.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'pin', text: 'Your PIN' }), pin]));
+      kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', text: 'Unlock', onclick: go }),
+        h('button', { type: 'button', text: 'Forget the key on this computer', onclick: function () { lsSet(LS_KEY, null); render(); } })]));
+    } else {
+      var key = h('input', { type: 'password', id: 'key', autocomplete: 'off' });
+      kids.push(h('p', { class: 'muted', text: 'Use your own Jotform API key (Jotform > Settings > API). It is encrypted with your PIN and kept only in this browser. Student names stay hidden until you unlock.' }));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'key', text: 'Your Jotform API key' }), key]));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'pin', text: 'Choose a PIN (4 or more characters)' }), pin]));
+      kids.push(h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', text: 'Save and open', onclick: function () {
+          var k = key.value.trim();
+          if (k.length < 20 || pin.value.length < 4) { err.textContent = 'Enter your API key and a PIN of 4 or more characters.'; return; }
+          if (!window.crypto || !crypto.subtle) { err.textContent = 'This page must be opened over https to protect the key.'; return; }
+          sealKey(k, pin.value).then(function (ok) {
+            if (!ok) { err.textContent = 'This browser would not store the key. You will need to enter it each time.'; }
+            st.apiKey = k; st.demo = false; st.loaded = false; start();
+          });
+        } }),
+        h('button', { type: 'button', text: 'Try with sample data', onclick: function () { st.demo = true; st.loaded = false; start(); } })]));
+    }
+    kids.push(err);
+    return [h('div', { class: 'panel', style: 'max-width:560px;margin:30px auto' }, kids)];
+  }
+
+  /* ---- appointments for one day ---- */
+  function rowFor(a) {
+    var left = timeLeft(a), right = [];
+    if (a.seat) right.push(h('div', { class: 'seat-txt', text: seatLabel(a.seat) }));
+    if (isIn(a)) right.push(h('div', { class: 'in-txt', text: 'In ' + ((readStamp(a.inTime) || {}).min >= 0 ? fmtTime(readStamp(a.inTime).min) : '') + ' ' + a.inBy }));
+    if (isOut(a)) right.push(h('div', { class: 'out-txt', text: 'Out ' + ((readStamp(a.outTime) || {}).min >= 0 ? fmtTime(readStamp(a.outTime).min) : '') + ' ' + a.outBy }));
+    if (left != null) right.push(h('div', { text: left >= 0 ? hm(left) + ' left' : 'Over by ' + hm(-left) }));
+    var tags = [];
+    if (a.modality) tags.push(h('span', { class: 'tag', text: a.modality }));
+    if (/dsps|make/i.test(a.type)) tags.push(h('span', { class: 'tag', text: a.type }));
+    if (a.filing) tags.push(h('span', { class: 'tag ok', text: /^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed for pickup' }));
+    if (a.printed) tags.push(h('span', { class: 'tag ok', text: '\u2713 Printed' }));
+    if (/^no-?show/i.test(a.status)) tags.push(h('span', { class: 'tag flag', text: 'No-show' }));
+    if (a.flags) tags.push(h('span', { class: 'tag flag', text: a.flags }));
+    return h('button', { type: 'button', class: 'row', onclick: function () { openDetail(a.id); } }, [
+      h('span', { class: 'dot ' + (isIn(a) ? 'in' : isOut(a) ? 'out' : /^booked/i.test(a.status) ? 'booked' : ''), title: a.status }),
+      h('span', { class: 'who' }, [h('b', { text: a.name || '(no name)' }),
+        h('span', { class: 'muted', text: [a.start + ' to ' + a.end, a.exam, a.course, a.instructor].filter(Boolean).join(' | ') }),
+        h('div', {}, tags)]),
+      h('span', { class: 'right' }, right)]);
+  }
+  function todayView() {
+    var q = norm(st.search), list = st.appts.filter(function (a) { return a.date === st.date && !hidden(a) && matches(a, q); });
+    list.sort(function (a, b) { return toMin(a.start) - toMin(b.start) || a.name.localeCompare(b.name); });
+    var inNow = list.filter(isIn).length, done = list.filter(isOut).length;
+    var kids = [h('p', { class: 'muted', text: fmtDay(st.date) + ': ' + list.length + ' appointments, ' + inNow + ' checked in, ' + done + ' checked out' })];
+    if (!list.length) kids.push(h('div', { class: 'panel', text: st.loaded ? 'No appointments match.' : 'Loading...' }));
+    return kids.concat(list.map(rowFor));
+  }
+
+  /* ---- roster: every student under each instructor and exam ---- */
+  function rosterGroups() {
+    var q = norm(st.search), groups = [], byExam = {}, loose = {};
+    Object.keys(st.exams).forEach(function (id) {
+      var x = st.exams[id], grp = { instructor: x.instructor || '(no instructor)', exam: x.exam, course: x.course, crn: x.crn, scope: x.scope, listed: (x.roster || []).length, rows: [] };
+      (x.roster || []).forEach(function (s) { grp.rows.push({ name: s.name, email: s.email, multiplier: s.multiplier, appt: null }); });
+      byExam[id] = grp; groups.push(grp);
+    });
+    st.appts.forEach(function (a) {
+      if (hidden(a)) return;
+      var grp = byExam[a.examId];
+      if (!grp) {
+        var key = norm(a.instructor) + '|' + norm(a.exam) + '|' + norm(a.crn);
+        grp = loose[key] || (loose[key] = { instructor: a.instructor || '(no instructor)', exam: a.exam + ' (no exam on file)', course: a.course, crn: a.crn, scope: '', listed: 0, rows: [] });
+        if (groups.indexOf(grp) < 0) groups.push(grp);
+      }
+      var row = grp.rows.filter(function (r) { return !r.appt && r.email && r.email === norm(a.email); })[0];
+      if (row) row.appt = a; else grp.rows.push({ name: a.name, email: a.email, appt: a, extra: grp.listed > 0 });
+    });
+    return groups.filter(function (grp) {
+      return !q || norm([grp.instructor, grp.exam, grp.course, grp.crn].join(' ')).indexOf(q) >= 0 ||
+        grp.rows.some(function (r) { return norm(r.name + ' ' + r.email).indexOf(q) >= 0 || (r.appt && matches(r.appt, q)); });
+    }).sort(function (a, b) { return a.instructor.localeCompare(b.instructor) || a.exam.localeCompare(b.exam); });
+  }
+  function rosterView() {
+    var groups = rosterGroups(), kids = [h('div', { class: 'actions', style: 'margin:0 0 10px;align-items:center' }, [
+      h('span', { class: 'muted', text: groups.length + ' exams' }),
+      h('button', { type: 'button', text: 'Download roster (CSV)', onclick: function () { downloadCsv(groups); } })])];
+    var last = '';
+    groups.forEach(function (grp) {
+      if (grp.instructor !== last) { kids.push(h('h2', { style: 'font-size:17px;margin:18px 0 6px', text: grp.instructor })); last = grp.instructor; }
+      var booked = grp.rows.filter(function (r) { return r.appt; }).length;
+      var title = [grp.exam, grp.course, grp.crn ? 'Class ' + grp.crn : '', grp.scope === 'individual' ? 'Individual' : grp.scope === 'class' ? 'Entire class' : ''].filter(Boolean).join(' | ');
+      kids.push(h('div', { class: 'panel' }, [
+        h('h3', { style: 'margin-top:0', text: title + '  (' + booked + ' booked of ' + grp.rows.length + ')' }),
+        grp.rows.length ? h('table', {}, [h('thead', {}, [h('tr', {}, ['Student', 'Date', 'Time', 'Allowed', 'Status'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+          h('tbody', {}, grp.rows.map(function (r) {
+            var a = r.appt;
+            if (!a) return h('tr', {}, [h('td', { text: r.name || r.email }), h('td', {}), h('td', {}),
+              h('td', { text: r.multiplier > 1 ? r.multiplier + 'x time' : '' }), h('td', { class: 'muted', text: 'Not booked' })]);
+            return h('tr', {}, [h('td', {}, [h('button', { type: 'button', style: 'border:0;padding:0;text-decoration:underline;background:none', text: a.name || r.name || '(no name)', onclick: function () { openDetail(a.id); } })]),
+              h('td', { text: fmtDay(a.date) }), h('td', { text: a.start + ' to ' + a.end }), h('td', { text: hm(a.minutes) }),
+              h('td', { text: a.status + (r.extra ? ' (not on roster)' : '') })]);
+          }))]) : h('p', { class: 'muted', text: 'No students listed or booked yet.' })]));
+    });
+    if (!groups.length) kids.push(h('div', { class: 'panel', text: 'Nothing matches.' }));
+    return kids;
+  }
+  function downloadCsv(groups) {
+    var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    var lines = [['Instructor', 'Course', 'Class Number', 'Exam', 'Student', 'Email', 'Date', 'Start', 'End', 'Allowed Minutes', 'Status'].map(cell).join(',')];
+    groups.forEach(function (grp) { grp.rows.forEach(function (r) {
+      var a = r.appt || {};
+      lines.push([grp.instructor, grp.course, grp.crn, grp.exam, a.name || r.name, a.email || r.email, a.date, a.start, a.end, a.minutes, r.appt ? a.status + (r.extra ? ' (not on roster)' : '') : 'Not booked'].map(cell).join(','));
+    }); });
+    var link = h('a', { href: URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' })), download: 'TPC roster ' + todayIso() + '.csv' });
+    document.body.appendChild(link); link.click(); link.remove();
+  }
+
+  /* ---- seat map ---- */
+  function seatGrid(onPick, picked) {
+    var occ = occupied(), cells = [];
+    for (var n = 1; n <= cfg.seats; n++) (function (n) {
+      var a = occ[String(n)], left = a ? timeLeft(a) : null, cls = 'seat' + (a ? (left != null && left <= 10 ? ' soon' : ' taken') : '');
+      cells.push(h('button', { type: 'button', class: cls, 'aria-pressed': String(picked === String(n)),
+        'aria-label': seatLabel(n) + (a ? ', taken by ' + a.name : ', free'), onclick: function () { onPick(String(n), a); } }, [
+        h('b', { text: (n <= cfg.paperTables ? 'T' : '') + n }),
+        a ? a.name.split(' ')[0] : 'Free', a && left != null ? h('div', { text: left >= 0 ? left + ' min' : 'Over ' + (-left) }) : null]));
+    })(n);
+    return h('div', { class: 'seats' }, cells);
+  }
+  function seatsView() {
+    var occ = occupied();
+    return [h('p', { class: 'muted', text: Object.keys(occ).length + ' of ' + cfg.seats + ' seats in use. Green is free, red is taken, yellow has 10 minutes or less. Tables 1 to ' + cfg.paperTables + ' are for paper exams.' }),
+      seatGrid(function (n, a) { if (a) openDetail(a.id); })];
+  }
+
+  /* ---- student detail: exam info, check in, check out ---- */
+  function closeModal() { stopCamera(); $('modal').classList.remove('on'); $('modal').replaceChildren(); render(); }
+  function initialsPicker(sel, onPick) {
+    return h('div', { class: 'actions', style: 'margin-top:4px' }, cfg.initials.map(function (i) {
+      return h('button', { type: 'button', 'aria-pressed': String(sel === i), text: i, onclick: function () { onPick(i); } });
+    }));
+  }
+  function openDetail(id, mode, draft) {
+    var a = st.appts.filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    draft = draft || { by: '', seat: a.seat || '', override: false, collected: false, err: '' };
+    var x = st.exams[a.examId], kids = [], redo = function (m) { openDetail(id, m === undefined ? mode : m, draft); };
+    var act = function (values, after) {
+      draft.err = ''; st.busy = true;
+      save(a, values).then(function () { st.busy = false; if (after) after(); else redo(null); })
+        .catch(function (e) { st.busy = false; draft.err = 'Not saved: ' + e.message; redo(); });
+    };
+
+    kids.push(h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [
+      h('h2', { style: 'margin:0;flex:1', text: a.name || '(no name)' }),
+      h('button', { type: 'button', text: 'Close', onclick: closeModal })]));
+
+    var left = timeLeft(a), end = endFromSignIn(a), closeMin = toMin(cfg.closes);
+    kids.push(dl([['Status', a.status + (a.flags ? ' | ' + a.flags : '')], ['Appointment', fmtDay(a.date) + ', ' + a.start + ' to ' + a.end],
+      ['Time allowed', hm(a.minutes)], ['Seat', a.seat ? seatLabel(a.seat) : ''],
+      ['Checked in', a.inTime ? a.inTime + ' by ' + a.inBy : ''],
+      ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
+      ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
+      ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''],
+      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam type', a.type], ['Paper exam', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
+
+    kids.push(h('h3', { text: 'Exam information from the instructor' }));
+    if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
+      ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
+      ['Modality', x.modality], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
+      ['Collect at check-out', x.collect], ['Exam file', x.file ? linked(x.file) : ''], ['Comments', x.comments]]));
+    else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
+
+    /* --- check-in step --- */
+    if (mode === 'in' || mode === 'move') {
+      kids.push(h('h3', { text: mode === 'in' ? 'Check in: who is checking in, and which seat?' : 'Move to which seat?' }));
+      if (mode === 'in') kids.push(initialsPicker(draft.by, function (i) { draft.by = i; redo(); }));
+      if (/paper/i.test(a.modality || (x && x.modality) || '')) kids.push(h('p', { class: 'muted', text: 'Paper exam: use tables 1 to ' + cfg.paperTables + ' first.' }));
+      kids.push(seatGrid(function (n, taker) { draft.seat = n; draft.override = false; draft.taker = taker && taker.id !== a.id ? taker : null; redo(); }, draft.seat));
+      if (draft.taker) kids.push(h('div', { class: 'remind' }, [seatLabel(draft.seat) + ' is taken by ' + draft.taker.name + '. ',
+        h('label', {}, [h('input', { type: 'checkbox', checked: draft.override ? 'checked' : false, onchange: function (e) { draft.override = e.target.checked; redo(); } }), ' Use it anyway'])]));
+      var ready = draft.seat && (mode === 'move' || draft.by) && (!draft.taker || draft.override);
+      kids.push(h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', disabled: !ready || st.busy ? 'disabled' : false, text: mode === 'in' ? 'Check in to ' + (draft.seat ? seatLabel(draft.seat) : 'seat') : 'Move to ' + (draft.seat ? seatLabel(draft.seat) : 'seat'),
+          onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat }); } }),
+        h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
+    }
+    /* --- check-out step --- */
+    else if (mode === 'out') {
+      kids.push(h('h3', { text: 'Check out: who is checking out?' }));
+      kids.push(initialsPicker(draft.by, function (i) { draft.by = i; redo(); }));
+      var must = x && x.collect && !/^(none|no|n\/a)$/i.test(x.collect.trim());
+      if (must) kids.push(h('div', { class: 'remind' }, ['Before the student leaves: ' + x.collect, h('br'),
+        h('label', {}, [h('input', { type: 'checkbox', checked: draft.collected ? 'checked' : false, onchange: function (e) { draft.collected = e.target.checked; redo(); } }), ' Collected'])]));
+      if (left != null && left < 0) kids.push(h('p', { class: 'out-txt', text: 'Over the allowed time by ' + hm(-left) }));
+      kids.push(h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', disabled: !draft.by || (must && !draft.collected) || st.busy ? 'disabled' : false, text: 'Check out',
+          onclick: function () {
+            var v = { outTime: stamp(), outBy: draft.by, status: 'Checked Out' };
+            if (/paper/i.test(a.modality || (x && x.modality) || '')) v.filing = 'Filed';   // paper exams are filed for the instructor
+            act(v);
+          } }),
+        h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
+    }
+    /* --- main buttons --- */
+    else {
+      var btns = [];
+      if (isIn(a)) {
+        btns.push(h('button', { type: 'button', class: 'primary', text: 'Check out', onclick: function () { draft.by = ''; redo('out'); } }));
+        btns.push(h('button', { type: 'button', text: 'Move seat', onclick: function () { redo('move'); } }));
+        btns.push(h('button', { type: 'button', text: 'Clear check-in', onclick: function () { act({ seat: '', inTime: '', inBy: '', status: 'Booked' }); } }));
+      } else if (isOut(a)) {
+        if (/^filed/i.test(a.filing)) btns.push(h('button', { type: 'button', class: 'primary', text: 'Instructor picked up the exam', onclick: function () { act({ filing: 'Picked Up' }); } }));
+        else if (/^picked/i.test(a.filing)) btns.push(h('button', { type: 'button', text: 'Undo pick-up', onclick: function () { act({ filing: 'Filed' }); } }));
+        else btns.push(h('button', { type: 'button', text: 'File paper exam for pickup', onclick: function () { act({ filing: 'Filed' }); } }));
+        btns.push(h('button', { type: 'button', text: 'Undo check-out', onclick: function () { act({ outTime: '', outBy: '', filing: '', status: 'Checked In' }); } }));
+      } else {
+        btns.push(h('button', { type: 'button', class: 'primary', text: 'Check in', onclick: function () { draft.by = ''; redo('in'); } }));
+        btns.push(h('button', { type: 'button', text: /^no-?show/i.test(a.status) ? 'Undo no-show' : 'Mark no-show', onclick: function () { act({ status: /^no-?show/i.test(a.status) ? 'Booked' : 'No-Show' }); } }));
+      }
+      if (!isOut(a)) btns.push(h('button', { type: 'button', text: a.printed ? 'Unmark printed' : 'Mark exam printed', onclick: function () { act({ printed: a.printed ? '' : 'Yes' }); } }));
+      kids.push(h('div', { class: 'actions' }, btns));
+    }
+    if (st.busy) kids.push(h('p', { class: 'muted', text: 'Saving...' }));
+    if (draft.err) kids.push(h('p', { class: 'error', role: 'alert', text: draft.err }));
+
+    $('modal').replaceChildren(h('div', { class: 'panel' }, kids));
+    $('modal').classList.add('on');
+  }
+
+  /* ---- QR scan: first scan checks in, second scan checks out ---- */
+  var scanLog = {};   // appointment id -> time of the last change made by a scan
+  function scanSay(kind, title, detail) {
+    var box = $('scanMsg');
+    box.className = kind; box.hidden = false;
+    box.replaceChildren(document.createTextNode(title), detail ? h('small', { text: detail }) : document.createTextNode(''));
+  }
+  /** Next free station: paper exams use tables 1-12 then the overflow seats, computer exams use the PC seats. */
+  function autoSeat(a) {
+    var occ = occupied(), order = [], n, x = st.exams[a.examId], paper = /paper/i.test(a.modality || (x && x.modality) || '');
+    if (paper) {
+      for (n = 1; n <= cfg.paperTables; n++) order.push(n);
+      for (n = Math.max(cfg.paperOverflowFrom, cfg.paperTables + 1); n <= cfg.seats; n++) order.push(n);
+    } else for (n = cfg.paperTables + 1; n <= cfg.seats; n++) order.push(n);
+    for (var i = 0; i < order.length; i++) if (!occ[String(order[i])]) return String(order[i]);
+    return '';
+  }
+  function handleScan(raw, retried) {
+    var m = /(?:TPC-APPT:)?(\d{1,25})\s*$/.exec(String(raw || '').trim());
+    if (!m) return scanSay('warn', 'That is not an appointment code.', 'Scan the QR code from the student\'s confirmation email.');
+    var a = st.appts.filter(function (z) { return z.id === m[1]; })[0];
+    if (!a) {
+      if (!retried && !st.demo) { scanSay('warn', 'Looking up the appointment...'); return loadData().then(function () { handleScan(raw, true); render(); }); }
+      return scanSay('warn', 'No appointment found for that code.', 'Search the student by name, or use Book for student.');
+    }
+    if (!cfg.desk) return scanSay('warn', 'Choose who is at the desk first.', 'Pick your initials next to the scan box, then scan again.');
+    var x = st.exams[a.examId], recent = scanLog[a.id] && Date.now() - scanLog[a.id] < 60000;
+    var done = function (kind, title, detail) { scanLog[a.id] = Date.now(); scanSay(kind, title, detail); render(); };
+    var fail = function (e) { scanSay('warn', 'Not saved: ' + e.message, a.name); };
+    if (hidden(a)) return scanSay('warn', a.name + ': this appointment was replaced.', 'Ask the student for their newest confirmation email.');
+    if (isOut(a)) return scanSay('warn', a.name + ' is already checked out.', a.outTime ? 'Checked out ' + a.outTime + ' by ' + a.outBy : '');
+    if (isIn(a)) {
+      if (recent) return scanSay('warn', a.name + ' was just checked in.', 'A second scan checks the student out. Wait a minute if that is what you want.');
+      if (x && x.collect && !/^(none|no|n\/a)$/i.test(x.collect.trim())) {   // staff must confirm what was collected
+        scanSay('warn', a.name + ': collect before check-out.', x.collect);
+        return openDetail(a.id, 'out', { by: cfg.desk, seat: a.seat, override: false, collected: false, err: '' });
+      }
+      var left = timeLeft(a), v = { outTime: stamp(), outBy: cfg.desk, status: 'Checked Out' };
+      if (/paper/i.test(a.modality || (x && x.modality) || '')) v.filing = 'Filed';
+      return save(a, v).then(function () {
+        done('out', 'Checked out: ' + a.name, (a.seat ? seatLabel(a.seat) + ' is free. ' : '') + (left != null && left < 0 ? 'Over by ' + hm(-left) + '. ' : '') + (v.filing ? 'Paper exam filed for the instructor.' : ''));
+      }).catch(fail);
+    }
+    if (/^no-?show/i.test(a.status)) return scanSay('warn', a.name + ' was marked a no-show.', 'Open the student from the list to undo it, then scan again.');
+    if (a.date !== todayIso()) { scanSay('warn', a.name + ': this appointment is for ' + fmtDay(a.date) + ', not today.', 'Check the student in by hand if staff approve it.'); return openDetail(a.id); }
+    var seat = autoSeat(a);
+    if (!seat) { scanSay('warn', a.name + ': no free seat of the right kind.', 'Pick a seat by hand.'); return openDetail(a.id, 'in', { by: cfg.desk, seat: '', override: false, collected: false, err: '' }); }
+    return save(a, { seat: seat, inTime: stamp(), inBy: cfg.desk, status: 'Checked In' }).then(function () {
+      var end = endFromSignIn(a), closeMin = toMin(cfg.closes);
+      done('in', 'Checked in: ' + a.name + ' \u2192 ' + seatLabel(seat), [a.exam, 'Allowed ' + hm(a.minutes), end >= 0 ? 'Finish by ' + fmtTime(Math.min(end, closeMin)) : '',
+        x && x.materials ? 'Materials: ' + x.materials : '', x && x.startHow ? 'Start: ' + x.startHow : '',
+        x && x.collect ? 'Collect at check-out: ' + x.collect : '', x && x.comments && !/^none$/i.test(x.comments.trim()) ? 'Note: ' + x.comments : '',
+        a.printed ? '' : (/paper/i.test(a.modality) ? 'Exam not marked printed.' : '')].filter(Boolean).join(' | '));
+    }).catch(fail);
+  }
+
+  /* camera scanning: the browser's own detector when it has one, otherwise the jsQR library */
+  var cam = { stream: null, timer: null, last: '', lastAt: 0 };
+  function stopCamera() { if (cam.timer) clearInterval(cam.timer); cam.timer = null; if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); }); cam.stream = null; }
+  function openCamera() {
+    var video = h('video', { autoplay: 'autoplay', playsinline: 'playsinline', muted: 'muted' }), note = h('p', { class: 'muted', text: 'Starting the camera...' });
+    $('modal').replaceChildren(h('div', { class: 'panel' }, [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [
+      h('h2', { style: 'margin:0;flex:1', text: 'Scan with the camera' }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]), video, note]));
+    $('modal').classList.add('on');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note.textContent = 'This browser cannot use the camera here. Use a handheld scanner in the Scan box.'; return; }
+    var got = function (text) {
+      if (!text || (text === cam.last && Date.now() - cam.lastAt < 4000)) return;
+      cam.last = text; cam.lastAt = Date.now(); note.textContent = 'Read a code.'; handleScan(text);
+    };
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
+      cam.stream = stream; video.srcObject = stream; note.textContent = 'Hold the QR code up to the camera.';
+      if ('BarcodeDetector' in window) {
+        var det = new BarcodeDetector({ formats: ['qr_code'] });
+        cam.timer = setInterval(function () { det.detect(video).then(function (r) { if (r[0]) got(r[0].rawValue); }).catch(function () {}); }, 300);
+        return;
+      }
+      var lib = document.createElement('script'), canvas = document.createElement('canvas');
+      lib.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      lib.onerror = function () { note.textContent = 'The camera reader could not load. Use a handheld scanner in the Scan box.'; };
+      lib.onload = function () {
+        cam.timer = setInterval(function () {
+          if (!video.videoWidth) return;
+          canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+          var ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(video, 0, 0);
+          var res = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+          if (res) got(res.data);
+        }, 300);
+      };
+      document.head.appendChild(lib);
+    }).catch(function () { note.textContent = 'Camera access was not allowed. Allow it in the browser, or use a handheld scanner in the Scan box.'; });
+  }
+
+  /* ---- backup sign-in code for an instructor whose email did not arrive ---- */
+  function openInstructorCode(d) {
+    d = d || { email: '', crn: '', code: '', msg: '', busy: false };
+    var redo = function () { openInstructorCode(d); };
+    var kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Instructor sign-in code' }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
+      h('p', { class: 'muted', text: 'For an instructor whose sign-in email did not arrive. Confirm who they are first. The code works once.' }),
+      h('div', { class: 'field' }, [h('label', { for: 'icEmail', text: 'Instructor email' }), h('input', { id: 'icEmail', type: 'email', value: d.email, oninput: function (e) { d.email = e.target.value.trim(); } })]),
+      h('div', { class: 'field' }, [h('label', { for: 'icCrn', text: 'Class Number' }), h('input', { id: 'icCrn', type: 'text', inputmode: 'numeric', maxlength: '5', value: d.crn, oninput: function (e) { d.crn = e.target.value.replace(/\D/g, ''); } })]),
+      h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: d.busy ? 'disabled' : false, text: d.busy ? 'Getting code...' : 'Get code', onclick: function () {
+        if (!cfg.backend || !cfg.staffKey) { d.msg = 'Add the link script address and the staff key in Settings first.'; return redo(); }
+        d.busy = true; d.msg = ''; d.code = ''; redo();
+        fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams({ action: 'staffcode', key: cfg.staffKey, crn: d.crn, email: d.email }).toString())
+          .then(function (r) { return r.json(); })
+          .then(function (j) { d.busy = false; if (j.ok) { d.code = j.code; d.msg = 'Works once, for ' + j.minutes + ' minutes. The instructor types it under "Did not get the email?" on the portal.'; } else d.msg = j.error || 'No code was made.'; redo(); })
+          .catch(function () { d.busy = false; d.msg = 'Could not reach the link script.'; redo(); });
+      } })])];
+    if (d.code) kids.push(h('div', { class: 'bigcode', 'aria-label': 'Sign-in code ' + d.code.split('').join(' '), text: d.code }));
+    if (d.msg) kids.push(h('p', { class: d.code ? 'muted' : 'error', role: 'status', text: d.msg }));
+    var active = document.activeElement && document.activeElement.id;
+    $('modal').replaceChildren(h('div', { class: 'panel' }, kids)); $('modal').classList.add('on');
+    if (active && $(active)) $(active).focus();
+  }
+
+  /* ---- book for a student (Staff Assisted) ---- */
+  function openBooking(b) {
+    b = b || { name: '', email: '', find: '', examId: '', date: st.date, time: '', by: '', err: '', busy: false };
+    var redo = function () { openBooking(b); }, today = todayIso(), q = norm(b.find);
+    var exams = Object.keys(st.exams).map(function (id) { return st.exams[id]; }).filter(function (x) {
+      return !q || norm([x.exam, x.course, x.instructor, x.crn].join(' ')).indexOf(q) >= 0;
+    }).sort(function (a, c) { return (a.course + a.exam).localeCompare(c.course + c.exam); });
+    var x = st.exams[b.examId], startMin = toMin(b.time), closeMin = toMin(cfg.closes), minutes = 0, onList = false, problem = '';
+    if (x) {
+      var entry = (x.all || x.roster || []).filter(function (e) { return e.email === norm(b.email); })[0];
+      onList = (x.roster || []).some(function (e) { return e.email === norm(b.email); });
+      minutes = Math.ceil((Number(x.minutes) || 0) * (entry ? entry.multiplier : 1));
+    }
+    if (x && startMin >= 0 && startMin + minutes > closeMin) problem = 'This exam cannot finish before the ' + fmtTime(closeMin) + ' closing time. Pick another time.';
+    var field = function (id, label, input) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), input]); };
+    var kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Book for student (Staff Assisted)' }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
+      h('p', { class: 'muted', text: 'Staff bookings can use any exam on file, any day and any time, including exams that are closed or not available to the student. The one rule: the exam must finish before closing.' }),
+      field('bName', 'Student name', h('input', { id: 'bName', type: 'text', value: b.name, oninput: function (e) { b.name = e.target.value; } })),
+      field('bEmail', 'Student email', h('input', { id: 'bEmail', type: 'email', value: b.email, oninput: function (e) { b.email = e.target.value.trim(); }, onchange: redo })),
+      field('bFind', 'Find the exam (class number, course, instructor or exam name)', h('input', { id: 'bFind', type: 'search', value: b.find, oninput: function (e) { b.find = e.target.value; }, onchange: redo })),
+      field('bExam', 'Exam', h('select', { id: 'bExam', onchange: function (e) { b.examId = e.target.value; redo(); } }, [h('option', { value: '', text: exams.length ? 'Choose an exam (' + exams.length + ')' : 'No exams match' })].concat(exams.map(function (e) {
+        return h('option', { value: e.id, selected: e.id === b.examId ? 'selected' : false, text: [e.course, e.exam, e.instructor, 'Class ' + e.crn].filter(Boolean).join(' | ') + (e.due && e.due < today ? ' (closed ' + fmtDay(e.due) + ')' : '') });
+      })))),
+      field('bDate', 'Day', h('input', { id: 'bDate', type: 'date', value: b.date, onchange: function (e) { b.date = e.target.value; redo(); } })),
+      field('bTime', 'Start time', h('input', { id: 'bTime', type: 'time', step: '900', value: b.time, onchange: function (e) { b.time = e.target.value; redo(); } })),
+      h('div', { class: 'field' }, [h('label', { text: 'Booked by' }), initialsPicker(b.by, function (i) { b.by = i; redo(); })])];
+    if (x) {
+      var busy = st.appts.filter(function (a) { return a.date === b.date && !hidden(a) && !/^no-?show/i.test(a.status) && startMin >= 0 && toMin(a.start) < startMin + minutes && toMin(a.end) > startMin; }).length;
+      kids.push(dl([['Time allowed', hm(minutes)], ['Ends', startMin >= 0 ? fmtTime(startMin + minutes) : ''],
+        ['Student on the exam list', /@/.test(b.email) ? (onList ? 'Yes' : 'No. The instructor will be told.') : ''],
+        ['Others booked in that time', startMin >= 0 && b.date ? String(busy) : '']]));
+    }
+    if (problem) kids.push(h('p', { class: 'error', role: 'alert', text: problem }));
+    var ready = x && b.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email) && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && startMin >= 0 && b.by && !problem && minutes > 0;
+    kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: !ready || b.busy ? 'disabled' : false, text: b.busy ? 'Booking...' : 'Book as Staff Assisted', onclick: function () {
+      b.busy = true; b.err = ''; redo();
+      createAppt({ exam: x, name: b.name.trim(), email: norm(b.email), date: b.date, startMin: startMin, minutes: minutes, by: b.by })
+        .then(function (a) { st.date = a.date; $('day').value = a.date; openDetail(a.id); })
+        .catch(function (e) { b.busy = false; b.err = 'Not booked: ' + e.message; redo(); });
+    } })]));
+    if (b.err) kids.push(h('p', { class: 'error', role: 'alert', text: b.err }));
+    var active = document.activeElement && document.activeElement.id;
+    $('modal').replaceChildren(h('div', { class: 'panel' }, kids));
+    $('modal').classList.add('on');
+    if (active && $(active)) $(active).focus();
+  }
+
+  /* ---- settings ---- */
+  function settingsView() {
+    var f = function (id, label, value, type) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('input', { id: id, type: type || 'text', value: value })]); };
+    var theme = h('select', { id: 'sTheme' }, ['auto', 'light', 'dark'].map(function (t) { return h('option', { value: t, selected: cfg.theme === t ? 'selected' : false, text: t === 'auto' ? 'Follow this device' : t === 'light' ? 'Light' : 'Dark' }); }));
+    var msg = h('p', { class: 'muted', role: 'status' });
+    return [h('div', { class: 'panel', style: 'max-width:620px' }, [
+      h('h2', { text: 'Settings' }),
+      f('sInit', 'Staff initials (comma separated)', cfg.initials.join(', ')),
+      f('sSeats', 'Number of seats', cfg.seats, 'number'), f('sPaper', 'Paper-exam tables (1 to this number)', cfg.paperTables, 'number'),
+      f('sClose', 'Closing time (24-hour, HH:MM)', cfg.closes),
+      h('div', { class: 'field' }, [h('label', { for: 'sTheme', text: 'Theme' }), theme]),
+      f('sStu', 'Student appointment form ID', cfg.studentForm), f('sFac', 'Faculty exam form ID', cfg.facultyForm),
+      f('sOver', 'Paper overflow seats start at', cfg.paperOverflowFrom, 'number'),
+      f('sBack', 'Link script web app URL (sends Staff Assisted emails right away)', cfg.backend),
+      f('sKey', 'Staff key (same phrase as TPC_STAFF_KEY in the link script; needed for instructor codes)', cfg.staffKey, 'password'),
+      f('sApi', 'Jotform API address', cfg.api),
+      h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', text: 'Save settings', onclick: function () {
+          var next = { initials: $('sInit').value.split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean),
+            seats: Math.min(200, Math.max(1, Number($('sSeats').value) || 60)), paperTables: Math.max(0, Number($('sPaper').value) || 0),
+            closes: toMin($('sClose').value) >= 0 ? $('sClose').value.trim() : cfg.closes, theme: $('sTheme').value,
+            studentForm: $('sStu').value.replace(/\D/g, ''), facultyForm: $('sFac').value.replace(/\D/g, ''),
+            backend: /^https:\/\//.test($('sBack').value.trim()) ? $('sBack').value.trim() : '',
+            staffKey: $('sKey').value, paperOverflowFrom: Math.max(1, Number($('sOver').value) || 46),
+            api: /^https:\/\//.test($('sApi').value.trim()) ? $('sApi').value.trim().replace(/\/+$/, '') : cfg.api };
+          cfg = Object.assign({}, cfg, next);
+          var ok = lsSet(LS_CFG, JSON.stringify(cfg));
+          st.loaded = false; loadData().then(render);
+          msg.textContent = ok ? 'Saved.' : 'Saved for now. This browser would not keep the settings after you close the page.';
+        } }),
+        h('button', { type: 'button', text: 'Forget my API key on this computer', onclick: function () { lsSet(LS_KEY, null); st.apiKey = ''; st.demo = false; st.appts = []; st.exams = {}; render(); } })]),
+      msg,
+      h('p', { class: 'muted', text: 'Your API key is never shown here. It is stored encrypted with your PIN in this browser only. Made by Justin B.' })])];
+  }
+
+  /* ================= start ================= */
+  function start() { st.error = ''; render(); loadData().then(render); }
+
+  st.date = todayIso();
+  $('day').value = st.date;
+  $('day').addEventListener('change', function (e) { st.date = e.target.value || todayIso(); render(); });
+  $('search').addEventListener('input', function (e) { st.search = e.target.value; render(); });
+  $('refresh').addEventListener('click', function () { st.loaded = st.demo; loadData().then(render); });
+  $('bookBtn').addEventListener('click', function () { openBooking(); });
+  $('codeBtn').addEventListener('click', function () { openInstructorCode(); });
+  $('camBtn').addEventListener('click', openCamera);
+  $('desk').addEventListener('change', function (e) { cfg.desk = e.target.value; lsSet(LS_CFG, JSON.stringify(cfg)); });
+  $('scan').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); var v = e.target.value; e.target.value = ''; if (v.trim()) handleScan(v);
+  });
+  $('lockBtn').addEventListener('click', function () { st.apiKey = ''; st.demo = false; st.appts = []; st.exams = {}; st.loaded = false; $('modal').classList.remove('on'); $('modal').replaceChildren(); render(); });
+  $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('modal').classList.contains('on')) closeModal(); });
+
+  /* clock and timers every 30 s, fresh data every 60 s (not while a student panel is open) */
+  setInterval(function () { if (unlocked() && !$('modal').classList.contains('on') && document.activeElement !== $('search') && document.activeElement !== $('scan') && st.tab !== 'settings') render(); else $('clock').textContent = fmtTime(nowMin()); }, 30000);
+  setInterval(function () { if (st.apiKey && !document.hidden && !$('modal').classList.contains('on') && !st.busy) loadData().then(function () { if (!$('modal').classList.contains('on') && st.tab !== 'settings') render(); }); }, 60000);
+
+  if (typeof JFCustomWidget !== 'undefined') {
+    JFCustomWidget.subscribe('ready', function () {
+      JFCustomWidget.requestFrameResize({ height: 900 });
+      JFCustomWidget.subscribe('submit', function () { JFCustomWidget.sendSubmit({ valid: true, value: '' }); });
+    });
+  }
+  render();
+})();
+</script>
+</body>
+</html>
