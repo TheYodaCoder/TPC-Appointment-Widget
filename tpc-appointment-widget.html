@@ -78,7 +78,7 @@
   function clean(s) { return String(s == null ? '' : s).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   function hm(min) {
     var hh = Math.floor(min / 60), mm = min % 60;
-    return (hh ? hh + ' h' : '') + (hh && mm ? ' ' : '') + (mm || !hh ? mm + ' min' : '');
+    return (hh ? hh + ' h' : '') + (hh && mm ? ' ' : '') + (mm || !hh ? mm + ' min' : '') + (hh ? ' (' + min + ')' : '');
   }
   function fmtDay(iso) {
     var p = iso.split('-');
