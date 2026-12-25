@@ -348,6 +348,13 @@
     if (!isIn(a) || !s || s.date !== todayIso() || s.min < 0 || !a.minutes) return null;
     return s.min + a.minutes - nowMin();
   }
+  /** Time between check-in and check-out, with any over-time. Blank until both are recorded on the same day. */
+  function usedText(a) {
+    var i = readStamp(a.inTime), o = readStamp(a.outTime);
+    if (!i || !o || i.min < 0 || o.min < 0 || i.date !== o.date || o.min < i.min) return '';
+    var used = o.min - i.min;
+    return hm(used) + (a.minutes && used > a.minutes ? ', over the allowed time by ' + hm(used - a.minutes) : '');
+  }
   function endFromSignIn(a) { var s = readStamp(a.inTime); return s && s.min >= 0 && a.minutes ? s.min + a.minutes : -1; }
   function occupied() {
     var map = {}, today = todayIso();
@@ -668,7 +675,7 @@
       ['Checked in', a.inTime ? a.inTime + ' by ' + a.inBy : ''],
       ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
       ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
-      ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''],
+      ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''], ['Time used', usedText(a)],
       ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
 
     kids.push(h('h3', { text: 'Exam information from the instructor' }));
@@ -711,6 +718,33 @@
           } }),
         h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
     }
+    /* --- fix a check-in or check-out time that was recorded wrong --- */
+    else if (mode === 'editIn' || mode === 'editOut') {
+      var fixIn = mode === 'editIn', old = fixIn ? a.inTime : a.outTime, was = readStamp(old) || { date: a.date, min: -1 };
+      if (!draft.ed) draft.ed = { date: was.date, time: was.min >= 0 ? pad(Math.floor(was.min / 60)) + ':' + pad(was.min % 60) : '' };
+      if (!draft.by) draft.by = cfg.desk || '';
+      var ed = draft.ed, newMin = toMin(ed.time), other = readStamp(fixIn ? a.outTime : a.inTime), bad = '';
+      if (other && other.min >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(ed.date) && newMin >= 0) {
+        var a1 = fixIn ? ed.date + pad(Math.floor(newMin / 60)) + pad(newMin % 60) : other.date + pad(Math.floor(other.min / 60)) + pad(other.min % 60);
+        var a2 = fixIn ? other.date + pad(Math.floor(other.min / 60)) + pad(other.min % 60) : ed.date + pad(Math.floor(newMin / 60)) + pad(newMin % 60);
+        if (a2 < a1) bad = 'Check-out must be after check-in.';
+      }
+      kids.push(h('h3', { text: fixIn ? 'Edit the check-in date and time' : 'Edit the check-out date and time' }));
+      kids.push(h('p', { class: 'muted', text: 'Recorded: ' + (old || 'nothing') + '. The change and who made it are added to Staff Notes.' }));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'edDate', text: 'Date' }), h('input', { id: 'edDate', type: 'date', value: ed.date, onchange: function (e) { ed.date = e.target.value; redo(); } })]));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'edTime', text: 'Time' }), h('input', { id: 'edTime', type: 'time', value: ed.time, onchange: function (e) { ed.time = e.target.value; redo(); } })]));
+      kids.push(h('div', { class: 'field' }, [h('label', { text: 'Corrected by' }), initialsPicker(draft.by, function (i) { draft.by = i; redo(); })]));
+      if (bad) kids.push(h('p', { class: 'error', role: 'alert', text: bad }));
+      var okEdit = /^\d{4}-\d{2}-\d{2}$/.test(ed.date) && newMin >= 0 && draft.by && !bad;
+      kids.push(h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', disabled: !okEdit || st.busy ? 'disabled' : false, text: 'Save the corrected time', onclick: function () {
+          var fresh = ed.date + ' ' + fmtTime(newMin), v = {};
+          v[fixIn ? 'inTime' : 'outTime'] = fresh;
+          v.notes = (a.notes ? a.notes + ' ' : '') + (fixIn ? 'Check-in' : 'Check-out') + ' time corrected by ' + draft.by + ' on ' + stamp() + ' (was ' + (old || 'blank') + ').';
+          draft.ed = null; act(v);
+        } }),
+        h('button', { type: 'button', text: 'Back', onclick: function () { draft.ed = null; redo(null); } })]));
+    }
     /* --- main buttons --- */
     else {
       var btns = [];
@@ -727,6 +761,8 @@
         btns.push(h('button', { type: 'button', class: 'primary', text: 'Check in', onclick: function () { draft.by = ''; redo('in'); } }));
         btns.push(h('button', { type: 'button', text: /^no-?show/i.test(a.status) ? 'Undo no-show' : 'Mark no-show', onclick: function () { act({ status: /^no-?show/i.test(a.status) ? 'Booked' : 'No-Show' }); } }));
       }
+      if (a.inTime) btns.push(h('button', { type: 'button', text: 'Edit check-in time', onclick: function () { draft.ed = null; draft.by = ''; redo('editIn'); } }));
+      if (a.outTime) btns.push(h('button', { type: 'button', text: 'Edit check-out time', onclick: function () { draft.ed = null; draft.by = ''; redo('editOut'); } }));
       if (!isOut(a)) btns.push(h('button', { type: 'button', text: a.printed ? 'Unmark printed' : 'Mark exam printed', onclick: function () { act({ printed: a.printed ? '' : 'Yes' }); } }));
       kids.push(h('div', { class: 'actions' }, btns));
     }
