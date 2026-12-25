@@ -114,7 +114,7 @@
   var F = { instructor: 'Instructor Name', instructorEmail: 'Instructor Email', phone: 'Instructor Phone Number', course: 'Course',
             crn: 'Class Number', exam: 'Exam Name', start: 'Exam Start Date', due: 'Exam Due Date', minutes: 'Length of Test (Minutes)',
             modality: 'Exam Modality', students: 'Students', materials: 'Materials Allowed', lms: 'Learning Management System (LMS)',
-            sites: 'Allowed Websites', startHow: 'Start Instructions', password: 'Exam Password', collect: 'Collect at Check-Out', file: 'Exam File',
+            sites: 'Allowed Websites', startHow: 'Start Instructions', password: 'Exam Password', handout: 'Hand Out With Exam', collect: 'Collect at Check-Out', file: 'Exam File',
             comments: 'Comments for Proctoring Staff' };
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -319,7 +319,7 @@
   function demoData() {
     var t = todayIso(), n = nowMin();
     st.exams = {
-      '900001': { id: '900001', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', startHow: 'Hand out the printed exam and one formula sheet.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
+      '900001': { id: '900001', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', handout: 'Formula sheet, 2 pages of scratch paper', startHow: 'Hand out the printed exam.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
       '900002': { id: '900002', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
     };
     var mk = function (id, name, examId, startMin, minutes, extra) {
@@ -606,7 +606,7 @@
     kids.push(h('h3', { text: 'Exam information from the instructor' }));
     if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
       ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
-      ['Modality', x.modality], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
+      ['Modality', x.modality], ['Hand out with the exam', x.handout], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
       ['Exam password', x.password ? passwordCell(x.password) : ''],
       ['Collect at check-out', x.collect], ['Exam file', x.file ? linked(x.file) : ''], ['Comments', x.comments]]));
     else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
@@ -615,6 +615,7 @@
     if (mode === 'in' || mode === 'move') {
       kids.push(h('h3', { text: mode === 'in' ? 'Check in: who is checking in, and which seat?' : 'Move to which seat?' }));
       if (mode === 'in') kids.push(initialsPicker(draft.by, function (i) { draft.by = i; redo(); }));
+      if (mode === 'in' && x && x.handout) kids.push(h('div', { class: 'remind', text: 'Hand out with the exam: ' + x.handout }));
       if (/paper/i.test(a.modality || (x && x.modality) || '')) kids.push(h('p', { class: 'muted', text: 'Paper exam: use tables 1 to ' + cfg.paperTables + ' first.' }));
       kids.push(seatGrid(function (n, taker) { draft.seat = n; draft.override = false; draft.taker = taker && taker.id !== a.id ? taker : null; redo(); }, draft.seat));
       if (draft.taker) kids.push(h('div', { class: 'remind' }, [seatLabel(draft.seat) + ' is taken by ' + draft.taker.name + '. ',
@@ -717,7 +718,7 @@
     if (!seat) { scanSay('warn', a.name + ': no free seat of the right kind.', 'Pick a seat by hand.'); return openDetail(a.id, 'in', { by: cfg.desk, seat: '', override: false, collected: false, err: '' }); }
     return save(a, { seat: seat, inTime: stamp(), inBy: cfg.desk, status: 'Checked In' }).then(function () {
       var end = endFromSignIn(a), closeMin = toMin(cfg.closes);
-      done('in', 'Checked in: ' + a.name + ' \u2192 ' + seatLabel(seat), [a.exam, 'Allowed ' + hm(a.minutes), end >= 0 ? 'Finish by ' + fmtTime(Math.min(end, closeMin)) : '',
+      done('in', 'Checked in: ' + a.name + ' \u2192 ' + seatLabel(seat), [x && x.handout ? 'HAND OUT: ' + x.handout : '', a.exam, 'Allowed ' + hm(a.minutes), end >= 0 ? 'Finish by ' + fmtTime(Math.min(end, closeMin)) : '',
         x && x.materials ? 'Materials: ' + x.materials : '', x && x.startHow ? 'Start: ' + x.startHow : '',
         x && x.password ? 'This exam has a password. Open the student to see it.' : '',
         x && x.collect ? 'Collect at check-out: ' + x.collect : '', x && x.comments && !/^none$/i.test(x.comments.trim()) ? 'Note: ' + x.comments : '',
