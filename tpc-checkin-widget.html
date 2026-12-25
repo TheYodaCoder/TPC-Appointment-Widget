@@ -1401,6 +1401,7 @@
         [15, 30, 60].map(function (n) { return h('option', { value: n, selected: Number(r.SLOT_MIN) === n ? 'selected' : false, text: n === 60 ? '1 hour' : n + ' minutes' }); }))]));
       kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
       kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
+      kids.push(f('rOpens', 'Booking for an exam opens this many days before its first testing day (0 = as soon as the instructor adds it). Instructors can choose differently per exam.', r.BOOK_OPENS_DAYS == null ? 0 : r.BOOK_OPENS_DAYS, 'number', function (v) { r.BOOK_OPENS_DAYS = v; }));
       kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as MM/DD/YYYY' }),
         h('textarea', { id: 'rDates', style: 'width:100%;max-width:460px;min-height:90px', oninput: function (e) { r.CLOSED_DATES = e.target.value.split(/[\s,]+/).filter(Boolean).map(toIso); } }, [(r.CLOSED_DATES || []).map(usDate).join('\n')])]));
       kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: R.busy ? 'disabled' : false, text: R.busy ? 'Saving...' : 'Save booking rules', onclick: function () {

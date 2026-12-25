@@ -29,6 +29,7 @@
   .card { display:block; width:100%; text-align:left; padding:12px; margin:0 0 8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
   .card[aria-pressed="true"] { border:2px solid var(--accent); background:#FBEFF1; padding:11px; }
   .card b { display:block; font-size:15px; }
+  .card .opens { font-weight:bold; color:var(--ink, #1D1B1B); }
   .card.closed { background:var(--full); color:var(--muted); border-style:dashed; }
   .group { font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:12px 0 6px; }
   .card span { display:block; color:var(--muted); font-size:13px; }
@@ -213,8 +214,10 @@
               return kids.push(h('div', { class: 'card closed' }, lines));
             }
             lines.push(h('span', { text: 'Your time: ' + hm(x.minutes) + extra + ' | ' + (grp[0] === 'upcoming' ? 'Testing opens ' + fmtDay(x.start) : 'Test') + (x.due ? ' through ' + fmtDay(x.due) : '') }));
+            if (x.opens) lines.push(h('span', { class: 'opens', text: 'Booking opens ' + fmtDay(x.opens) + '. Come back then to pick a time.' }));
             if (x.taken) lines.push(h('span', { text: 'You already completed this exam.' }));
             if (x.existing) lines.push(h('span', { text: 'You already booked ' + fmtDay(x.existing.date) + ' at ' + x.existing.start + '. A new time replaces it.' }));
+            if (x.opens) return kids.push(h('div', { class: 'card closed' }, lines));   // booking has not opened: shown, not selectable
             kids.push(h('button', { type: 'button', class: 'card', 'aria-pressed': String(state.exam === x), onclick: function () { chooseExam(x); } }, lines));
           });
         });
@@ -228,7 +231,7 @@
     /* Step 3: the day */
     if (state.exam) {
       kids.push(h('h3', { text: '2. Choose a day' }));
-      if (!state.exam.days.length) kids.push(h('div', { class: 'note', text: state.exam.state === 'upcoming' ? 'Booking for this exam is not open yet. Check back closer to ' + fmtDay(state.exam.start) + '.' : 'There are no open days left for this exam. Please contact your instructor.' }));
+      if (!state.exam.days.length) kids.push(h('div', { class: 'note', text: state.exam.opens ? 'Booking for this exam opens ' + fmtDay(state.exam.opens) + '. Come back then to pick a time.' : state.exam.state === 'upcoming' ? 'Booking for this exam is not open yet. Check back closer to ' + fmtDay(state.exam.start) + '.' : 'There are no open days left for this exam. Please contact your instructor.' }));
       kids.push(h('div', { class: 'chips' }, state.exam.days.map(function (d) {
         return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.date === d), text: fmtDay(d), onclick: function () { chooseDate(d); } });
       })));
