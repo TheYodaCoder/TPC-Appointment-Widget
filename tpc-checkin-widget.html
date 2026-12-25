@@ -908,7 +908,7 @@
     var kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Instructor sign-in code' }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
       h('p', { class: 'muted', text: 'For an instructor whose sign-in email did not arrive. Confirm who they are first. The code works once.' }),
       h('div', { class: 'field' }, [h('label', { for: 'icEmail', text: 'Instructor email' }), h('input', { id: 'icEmail', type: 'email', value: d.email, oninput: function (e) { d.email = e.target.value.trim(); } })]),
-      h('div', { class: 'field' }, [h('label', { for: 'icCrn', text: 'Class Number' }), h('input', { id: 'icCrn', type: 'text', inputmode: 'numeric', maxlength: '5', value: d.crn, oninput: function (e) { d.crn = e.target.value.replace(/\D/g, ''); } })]),
+      h('div', { class: 'field' }, [h('label', { for: 'icCrn', text: 'Class Number (optional; the code opens all of the instructor\'s classes)' }), h('input', { id: 'icCrn', type: 'text', inputmode: 'numeric', maxlength: '5', value: d.crn, oninput: function (e) { d.crn = e.target.value.replace(/\D/g, ''); } })]),
       h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: d.busy ? 'disabled' : false, text: d.busy ? 'Getting code...' : 'Get code', onclick: function () {
         if (!cfg.backend || !cfg.staffKey) { d.msg = 'Add the link script address and the staff key in Settings first.'; return redo(); }
         d.busy = true; d.msg = ''; d.code = ''; redo();
