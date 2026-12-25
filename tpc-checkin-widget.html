@@ -36,6 +36,10 @@
   .muted { color:var(--muted); font-size:13px; }
   .row { display:flex; gap:12px; align-items:center; width:100%; text-align:left; padding:10px 12px; margin-bottom:6px; background:var(--panel); }
   .row .who { flex:1 1 auto; min-width:0; }
+  .rowwrap { display:flex; gap:6px; align-items:stretch; margin-bottom:6px; } .rowwrap .row { margin-bottom:0; flex:1 1 auto; min-width:0; }
+  .rowgo { flex:0 0 112px; font-weight:bold; color:#fff; border:0; } .rowgo.in { background:#1a7f45; } .rowgo.out { background:#c22f2f; }
+  .rowgo:hover { filter:brightness(1.1); }
+  @media (max-width:560px) { .rowwrap { flex-direction:column; } .rowgo { flex:0 0 auto; } }
   .row b { display:block; }
   .dot { width:14px; height:14px; border-radius:50%; flex:0 0 14px; border:2px solid var(--muted); }
   .dot.in { background:var(--in); border-color:var(--in); } .dot.out { background:var(--out); border-color:var(--out); } .dot.booked { background:var(--muted); }
@@ -562,12 +566,16 @@
     if (hidden(a)) tags.push(h('span', { class: 'tag flag', text: replacedBy(a) }));
     if (/^no-?show/i.test(a.status)) tags.push(h('span', { class: 'tag flag', text: 'No-show' }));
     if (a.flags) tags.push(h('span', { class: 'tag flag', text: a.flags }));
-    return h('button', { type: 'button', class: 'row', onclick: function () { openDetail(a.id); } }, [
+    /* the manual way: a Check in / Check out button right on the row. It opens the step where staff pick initials and the seat. */
+    var go = null, start = function (mode) { return function () { openDetail(a.id, mode, { by: cfg.desk || '', seat: a.seat || '', override: false, collected: false, err: '' }); }; };
+    if (isIn(a)) go = h('button', { type: 'button', class: 'rowgo out', 'aria-label': 'Check out ' + a.name, text: 'Check out', onclick: start('out') });
+    else if (!isOut(a) && !hidden(a) && !/^no-?show/i.test(a.status) && a.date === todayIso()) go = h('button', { type: 'button', class: 'rowgo in', 'aria-label': 'Check in ' + a.name, text: 'Check in', onclick: start('in') });
+    return h('div', { class: 'rowwrap' }, [h('button', { type: 'button', class: 'row', onclick: function () { openDetail(a.id); } }, [
       h('span', { class: 'dot ' + (isIn(a) ? 'in' : isOut(a) ? 'out' : /^booked/i.test(a.status) ? 'booked' : ''), title: a.status }),
       h('span', { class: 'who' }, [h('b', { text: a.name || '(no name)' }),
         h('span', { class: 'muted', text: [a.start + ' to ' + a.end, a.exam, a.course, a.instructor].filter(Boolean).join(' | ') }),
         h('div', {}, tags)]),
-      h('span', { class: 'right' }, right)]);
+      h('span', { class: 'right' }, right)]), go]);
   }
   function todayView() {
     var q = norm(st.search), onDay = st.appts.filter(function (a) { return a.date === st.date && matches(a, q); });
