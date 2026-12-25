@@ -326,6 +326,7 @@
       <div class="line">
         <input type="text" id="seatType" placeholder="Type seat (12 or 3T)" autocomplete="off" aria-label="Seat number">
         <button type="button" id="seatGo">Use seat</button>
+        <button type="button" id="seatNone" class="hidden">Check in with no seat</button>
         <button type="button" id="seatCancel">Cancel</button>
       </div>
       <p id="seatMsg" aria-live="polite"></p>
@@ -872,7 +873,7 @@
       renderGrid();
       if (first && seatIntro) { seatMsg(seatIntro, /taken/.test(seatIntro)); seatIntro = ""; }
       else if (first || $("seatMsg").className !== "err")
-        seatMsg(known ? "Live seat map. Tap a green seat or type a number. Tap a red seat to use it anyway, right-click it to release it." : "Seat check is off on this device (no unlocked key). You can still type a seat.");
+        seatMsg(known ? "Live seat map. Tap a green seat or type a number. Tap a red seat to use it anyway, right-click it to release it. Right-click this student's own seat (the grey one) to release it." : "Seat check is off on this device (no unlocked key). You can still type a seat.");
     });
   }
   function seatLabel(n) { return (/T$/i.test(n) ? "Table " : "Seat ") + n; }
@@ -936,7 +937,7 @@
     var b = document.createElement("button"), o = occupied[n], tag = "";
     b.type = "button"; b.textContent = n;
     if (seats.indexOf(n) === -1) { b.className = "off"; b.disabled = true; b.setAttribute("aria-label", "Seat " + n + ", not in use"); }
-    else if (n === seat) { b.className = "mine"; tag = "here"; b.setAttribute("aria-label", "Seat " + n + ", current seat"); }
+    else if (n === seat) { b.className = "mine"; tag = "here"; b.setAttribute("aria-label", "Seat " + n + ", current seat. Right-click to release."); canReleaseMine(b, n); }
     else if (o && o.left !== null && o.left <= SOON_MIN) {
       b.className = "soon"; canRelease(b, n);
       tag = o.left > 0 ? o.left + "m" : "over";
@@ -962,6 +963,43 @@
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
       btn.addEventListener(ev, function () { clearTimeout(hold); });
     });
+  }
+  // The grey seat is this student's own. Right-click (or press and hold) it to release it.
+  function canReleaseMine(btn, n) {
+    function ask() {
+      seatAsk(seatLabel(n) + " is this student's seat. What do you want to do?",
+        [["Release seat", function () { releaseMine(n); }], ["Keep seat", null]]);
+    }
+    btn.addEventListener("contextmenu", function (e) { e.preventDefault(); ask(); });
+    var hold = null;
+    btn.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse") return;
+      hold = setTimeout(ask, 600);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      btn.addEventListener(ev, function () { clearTimeout(hold); });
+    });
+  }
+  // Takes this student off their seat. They stay checked in; the seat shows as available again.
+  function releaseMine(n) {
+    if (n !== seat) return;
+    var now = new Date();
+    releasedLog.push(n + " at " + fmtTime(now) + " by " + current);
+    seat = ""; seatBackup = ""; override = ""; moved = "";
+    closeAsk();
+    render(); push();
+    writeSeatField();
+    renderGrid();
+    seatMsg(seatLabel(n) + " released. This student has no seat now. Pick one, or close.");
+  }
+  // Check-in when the student will not be at a seat (or the seat is not known yet).
+  function checkInNoSeat() {
+    if (!pendingCheckIn) return;
+    pendingCheckIn = false;
+    seat = ""; seatBackup = ""; override = "";
+    closeSeats();
+    render();
+    proceedStamp("in");
   }
   // " by Jane Doe, in 2:35 PM" for the taken-seat questions. Empty unless nameField is set and the key is unlocked.
   function whoAt(n) {
@@ -1149,6 +1187,7 @@
   function openSeats() {
     if (!current) { showError("Pick your initials first."); return; }
     $("seatPick").classList.remove("hidden");
+    $("seatNone").classList.toggle("hidden", !pendingCheckIn);   // only offered while a check-in is waiting for its seat
     $("seatType").value = "";
     occupied = {};
     renderGrid();
@@ -1168,7 +1207,7 @@
     seatBackup = "";
     closeSeats();
     render();
-    if (waiting) showError("Check-in cancelled. A seat is needed to check in.");
+    if (waiting) showError("Check-in cancelled. Pick a seat, or use Check in with no seat.");
   }
   // Typed entry. A bare number that is both a PC seat and a table (12 and 12T) asks which one.
   function typedSeat(v) {
@@ -1217,8 +1256,8 @@
     seatNote("Updating the seat field…", false);
     queueWrite(m[1], want, function (ok) {
       if (seat !== want) return;                      // seat changed again meanwhile
-      if (ok) seatNote("Seat field updated to " + want + ".", false);
-      else seatNote("Could not update the form's seat field. Change it to " + want + " by hand before saving.", true);
+      if (ok) seatNote(want ? "Seat field updated to " + want + "." : "Seat field cleared.", false);
+      else seatNote(want ? "Could not update the form's seat field. Change it to " + want + " by hand before saving." : "Could not clear the form's seat field. Clear it by hand before saving.", true);
     });
   }
 
@@ -1310,11 +1349,12 @@
     $("tabMap").addEventListener("click", function () { lsSet("tpcWidgetSeatTab", "map"); renderGrid(); });
     $("tabGrid").addEventListener("click", function () { lsSet("tpcWidgetSeatTab", "grid"); renderGrid(); });
     $("seatGo").addEventListener("click", function () { typedSeat($("seatType").value); });
+    $("seatNone").addEventListener("click", checkInNoSeat);
     $("seatType").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); typedSeat(this.value); } });
     $("seatType").addEventListener("input", function () {
       var n = this.value.trim().toUpperCase();
       if (n && occupied[n]) seatMsg(seatLabel(n) + " shows as taken.", true);
-      else if ($("seatMsg").className === "err") seatMsg("Live seat map. Tap a green seat or type a number. Tap a red seat to use it anyway, right-click it to release it.");
+      else if ($("seatMsg").className === "err") seatMsg("Live seat map. Tap a green seat or type a number. Tap a red seat to use it anyway, right-click it to release it. Right-click this student's own seat (the grey one) to release it.");
     });
   }
 

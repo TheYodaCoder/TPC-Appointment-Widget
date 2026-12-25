@@ -826,24 +826,50 @@
              label: seatLabel(id) + (a ? ', taken by ' + a.name + (left == null ? '' : left >= 0 ? ', ' + left + ' minutes left' : ', over time by ' + (-left) + ' minutes') : ', free') };
   }
   /** The plain grid: tables first, then seats in number order. */
-  function seatGrid(onPick, picked) {
+  /** Right-click, or press and hold, a taken seat to get its menu. */
+  function seatMenu(btn, id, a, onMenu) {
+    if (!a || !onMenu) return btn;
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); onMenu(id, a); });
+    var hold = null;
+    btn.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') return; hold = setTimeout(function () { onMenu(id, a); }, 600); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { clearTimeout(hold); }); });
+    return btn;
+  }
+  /** The menu for a taken seat: release it, open the student, or leave it. */
+  function askSeat(id, a, msg) {
+    var again = function (m) { askSeat(id, a, m); };
+    $('modal').replaceChildren(h('div', { class: 'panel', role: 'alertdialog', 'aria-label': seatLabel(id) + ' options' }, [
+      h('h2', { style: 'margin:0 0 6px', text: seatLabel(id) + ' is taken by ' + a.name }),
+      h('p', { class: 'muted', text: 'Release the seat if nobody is sitting there. The student stays checked in with no seat until one is assigned.' }),
+      msg ? h('p', { class: 'error', role: 'alert', text: msg }) : null,
+      h('div', { class: 'actions' }, [
+        h('button', { type: 'button', class: 'primary', disabled: st.busy ? 'disabled' : false, text: 'Release seat', onclick: function () {
+          st.busy = true; again();
+          save(a, { seat: '', notes: (a.notes ? a.notes + ' ' : '') + seatLabel(id) + ' released by ' + (cfg.desk || 'Staff') + ' on ' + stamp() + '.' })
+            .then(function () { st.busy = false; closeModal(); }).catch(function (e) { st.busy = false; again('Not saved: ' + e.message); });
+        } }),
+        h('button', { type: 'button', text: 'Open student', onclick: function () { openDetail(a.id); } }),
+        h('button', { type: 'button', text: 'Cancel', onclick: closeModal })])]));
+    $('modal').classList.add('on');
+  }
+  function seatGrid(onPick, picked, onMenu) {
     var occ = occupied();
     return h('div', { class: 'seats' }, allSeats().map(function (id) {
       var z = seatState(id, occ);
-      return h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [
-        h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free', z.a && z.left != null ? h('div', { text: z.left >= 0 ? z.left + ' min' : 'Over ' + (-z.left) }) : null]);
+      return seatMenu(h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [
+        h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free', z.a && z.left != null ? h('div', { text: z.left >= 0 ? z.left + ' min' : 'Over ' + (-z.left) }) : null]), id, z.a, onMenu);
     }));
   }
   /** The room as it is laid out: tables down the left, seat blocks, console, front desk and entrance. */
-  function roomMap(onPick, picked) {
+  function roomMap(onPick, picked, onMenu) {
     var occ = occupied(), live = {}, kids = [], drawn = {};
     allSeats().forEach(function (id) { live[id] = true; });
     var seatBtn = function (id, x, y, w, h2, round) {
       drawn[id] = true;
       if (!live[id]) return place(h('button', { type: 'button', class: 'off' + (round ? ' round' : ''), disabled: 'disabled', 'aria-label': seatLabel(id) + ', not in use', text: id }), x, y, w, h2);
       var z = seatState(id, occ);
-      return place(h('button', { type: 'button', class: z.cls + (round ? ' round' : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, title: z.label,
-        onclick: function () { onPick(id, z.a); } }, [id, z.tag ? h('small', { text: z.tag }) : null]), x, y, w, h2);
+      return seatMenu(place(h('button', { type: 'button', class: z.cls + (round ? ' round' : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, title: z.label,
+        onclick: function () { onPick(id, z.a); } }, [id, z.tag ? h('small', { text: z.tag }) : null]), x, y, w, h2), id, z.a, onMenu);
     };
     MAP_LABELS.forEach(function (l) { var el = h('span', { class: 'lbl', 'aria-hidden': 'true', text: l[0] }); el.style.left = (l[1] / MAP_W * 100) + '%'; el.style.top = (l[2] / MAP_H * 100) + '%'; kids.push(el); });
     MAP_FIXED.forEach(function (f) { kids.push(place(h('div', { class: 'fix', text: f[0] }), f[1], f[2], f[3], f[4])); });
@@ -853,23 +879,23 @@
     var extra = allSeats().filter(function (id) { return !drawn[id]; }), out = [h('div', { class: 'roomwrap' }, [h('div', { class: 'room', role: 'group', 'aria-label': 'Room map' }, kids)])];
     if (extra.length) out.push(h('div', { style: 'margin-top:8px' }, [h('p', { class: 'muted', style: 'margin:0 0 4px', text: 'Seats not drawn on the room map:' }),
       h('div', { class: 'seats' }, extra.map(function (id) { var z = seatState(id, occ);
-        return h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free']); }))]));
+        return seatMenu(h('button', { type: 'button', class: 'seat' + (z.a ? ' ' + z.cls : ''), 'data-seat': id, 'aria-pressed': String(picked === id), 'aria-label': z.label, onclick: function () { onPick(id, z.a); } }, [h('b', { text: id }), z.a ? z.a.name.split(' ')[0] : 'Free']), id, z.a, onMenu); }))]));
     return h('div', {}, out);
   }
   /** Room map or number grid, with a switch. The choice is remembered on this computer. */
-  function seatPicker(onPick, picked, redraw) {
+  function seatPicker(onPick, picked, redraw, onMenu) {
     var mode = cfg.seatView === 'grid' ? 'grid' : 'map';
     var sw = h('div', { class: 'actions noprint', style: 'margin:0 0 8px', role: 'group', 'aria-label': 'Seat view' }, [['map', 'Room map'], ['grid', 'Number grid']].map(function (m) {
       return h('button', { type: 'button', 'aria-pressed': String(mode === m[0]), text: m[1], onclick: function () { cfg.seatView = m[0]; lsSet(LS_CFG, JSON.stringify(cfg)); redraw(); } });
     }));
-    return h('div', {}, [sw, mode === 'map' ? roomMap(onPick, picked) : seatGrid(onPick, picked)]);
+    return h('div', {}, [sw, mode === 'map' ? roomMap(onPick, picked, onMenu) : seatGrid(onPick, picked, onMenu)]);
   }
   function seatsView() {
     var occ = occupied(), ids = Object.keys(occ), total = allSeats().length;
     var rows = ids.map(function (id) { return { id: id, a: occ[id], left: timeLeft(occ[id]) }; }).sort(function (p, q) { return (p.left == null ? 1e9 : p.left) - (q.left == null ? 1e9 : q.left); });
-    var kids = [h('p', { class: 'muted', text: ids.length + ' of ' + total + ' places in use (' + cfg.paperTables + ' paper-exam tables, ' + cfg.seats + ' seats). Tap a taken seat to open the student: move them, release the seat or check them out.' }),
+    var kids = [h('p', { class: 'muted', text: ids.length + ' of ' + total + ' places in use (' + cfg.paperTables + ' paper-exam tables, ' + cfg.seats + ' seats). Tap a taken seat to open the student. Right-click it (or press and hold) to release the seat.' }),
       h('div', { class: 'legend', 'aria-hidden': 'true' }, [h('span', { class: 'k free', text: 'Free' }), h('span', { class: 'k taken', text: 'Taken' }), h('span', { class: 'k soon', text: '10 minutes or less, or over time' })]),
-      seatPicker(function (id, a) { if (a) openDetail(a.id); }, null, render)];
+      seatPicker(function (id, a) { if (a) openDetail(a.id); }, null, render, function (id, a) { askSeat(id, a); })];
     kids.push(h('h2', { style: 'font-size:18px;margin:16px 0 6px', text: 'By time left' }));
     if (!rows.length) kids.push(h('p', { class: 'muted', text: 'Nobody is seated right now.' }));
     else kids.push(h('table', {}, [h('thead', {}, [h('tr', {}, ['Seat', 'Student', 'Exam', 'Time left', 'Finish by'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
@@ -962,6 +988,8 @@
       kids.push(h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', disabled: !ready || st.busy ? 'disabled' : false, text: mode === 'in' ? 'Check in to ' + (draft.seat ? seatLabel(draft.seat) : 'seat') : 'Move to ' + (draft.seat ? seatLabel(draft.seat) : 'seat'),
           onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat, notes: (a.notes ? a.notes + ' ' : '') + (a.seat ? 'Moved from ' + seatLabel(a.seat) + ' to ' : 'Seated at ') + seatLabel(draft.seat) + ' by ' + (cfg.desk || 'Staff') + ' on ' + stamp() + '.' }); } }),
+        mode === 'in' ? h('button', { type: 'button', disabled: !draft.by || st.busy ? 'disabled' : false, text: 'Check in with no seat',
+          onclick: function () { act({ seat: '', inTime: stamp(), inBy: draft.by, status: 'Checked In' }); } }) : null,
         h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
     }
     /* --- check-out step --- */
