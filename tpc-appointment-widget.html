@@ -241,7 +241,8 @@
       var anyOpen = state.slots.some(function (s) { return s.level !== 'full'; });
       if (!anyOpen) kids.push(h('div', { class: 'note', text: 'No seat is free for your full ' + hm(state.exam.minutes) + ' on this day. Please pick another day.' }));
       else {
-        kids.push(h('div', { class: 'muted', text: 'Each time holds a seat for your full ' + hm(state.exam.minutes) + '. Exams end by ' + state.closes + '.' }));
+        kids.push(h('div', { class: 'muted', text: 'Each time holds a seat for your full ' + hm(state.exam.minutes) + '. Exams end by ' + state.closes +
+          ', so the latest you can start this exam is ' + state.slots[state.slots.length - 1].t + '.' }));
         kids.push(h('div', { class: 'legend' }, [
           h('span', {}, [h('i', { style: 'background:var(--open)' }), 'Open']),
           h('span', {}, [h('i', { style: 'background:var(--few)' }), 'Few seats left']),
