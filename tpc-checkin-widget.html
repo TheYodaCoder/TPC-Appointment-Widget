@@ -116,7 +116,7 @@
   <button type="button" id="refresh">Refresh</button>
   <button type="button" id="bookBtn">Book for student</button>
   <button type="button" id="codeBtn">Instructor code</button>
-  <button type="button" id="fixBtn">Fix a class</button>
+  <button type="button" id="fixBtn">Edit class information</button>
   <span id="loadMsg" class="muted" aria-live="polite"></span>
 </div>
 <div class="bar scanbar" id="scanbar" hidden>
@@ -1212,8 +1212,8 @@
       if (!cfg.backend || !cfg.staffKey) d.msg = 'Add the link script address and the staff key in Settings first.';
       else { d.busy = true; api({ action: 'staffclasses' }).then(function (j) { d.busy = false; if (j.ok) d.list = j.classes; else d.msg = j.error || 'The class list could not be loaded.'; redo(); }).catch(function () { d.busy = false; d.msg = 'Could not reach the link script.'; redo(); }); }
     }
-    var q = norm(d.find), kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Fix a class' }), h('button', { type: 'button', text: 'Class schedule list', onclick: function () { openClassList(); } }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
-      h('p', { class: 'muted', text: 'Find the class, then open it to fix the Class Number, instructor email, course, student list, extended time or exams. It opens the instructor portal in staff view.' }),
+    var q = norm(d.find), kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Edit class information' }), h('button', { type: 'button', text: 'Class schedule list', onclick: function () { openClassList(); } }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
+      h('p', { class: 'muted', text: 'Find the class, then open it to edit the Class Number, instructor email, course, student list, extended time or exams. It opens the instructor portal in staff view.' }),
       h('div', { class: 'field' }, [h('label', { for: 'fxFind', text: 'Search by Class Number, course, instructor or email' }), h('input', { id: 'fxFind', type: 'text', value: d.find, oninput: function (e) { d.find = e.target.value; d.link = null; redo(); } })])];
     if (d.busy) kids.push(h('p', { class: 'muted', text: 'Loading classes...' }));
     if (d.link) kids.push(h('p', { role: 'status' }, [h('a', { href: d.link.url, target: '_blank', rel: 'noopener', style: 'font-weight:bold', text: 'Open ' + d.link.label + ' in staff view' }), h('span', { class: 'muted', text: '  The link works for ' + d.link.minutes + ' minutes. Do not share it.' })]));
@@ -1225,7 +1225,7 @@
           var label = (c.course || 'Class') + ' (' + (c.crn || 'no number') + ')';
           return h('tr', {}, [h('td', { text: label }), h('td', { text: (c.instructor || '(no name)') + ', ' + c.email }), h('td', { text: String(c.students) }), h('td', { text: String(c.exams) }),
             h('td', {}, [c.sched ? h('span', { class: 'tag flag', text: c.sched }) : null]),
-            h('td', {}, [h('button', { type: 'button', 'aria-label': 'Fix ' + label, text: 'Fix', onclick: function () {
+            h('td', {}, [h('button', { type: 'button', 'aria-label': 'Edit ' + label, text: 'Edit', onclick: function () {
               d.msg = ''; d.link = null;
               api({ action: 'staffopen', email: c.email, crn: c.crn }).then(function (j) { if (j.ok) d.link = { url: j.url, label: label, minutes: j.minutes }; else d.msg = j.error || 'The class could not be opened.'; redo(); }).catch(function () { d.msg = 'Could not reach the link script.'; redo(); });
             } })])]);
@@ -1278,7 +1278,7 @@
         .then(function (j) { if (j.ok) L.info = j; else L.err = j.error || 'The class list could not be read.'; redo(); }).catch(function () { L.err = 'Could not reach the link script.'; redo(); });
     }
     var read = function (text) { L.text = text; L.table = parseTable(text); L.map = L.table.length ? guessCols(L.table[0]) : null; L.msg = ''; L.err = ''; redo(); };
-    var kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Class schedule list' }), h('button', { type: 'button', text: 'Back to Fix a class', onclick: function () { openFixClass(); } }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
+    var kids = [h('div', { class: 'actions', style: 'margin:0 0 6px;align-items:center' }, [h('h2', { style: 'margin:0;flex:1', text: 'Class schedule list' }), h('button', { type: 'button', text: 'Back to Edit class information', onclick: function () { openFixClass(); } }), h('button', { type: 'button', text: 'Close', onclick: closeModal })]),
       h('p', { class: 'muted', text: 'Load this term\'s class schedule once. Instructors then get the course filled in when they type a Class Number, and classes that do not match the schedule are flagged here. Loading a new list replaces the old one.' })];
     if (L.info) kids.push(h('p', {}, [h('b', { text: L.info.count ? L.info.count + ' classes loaded' : 'No class list is loaded yet' }), L.info.count ? ' on ' + L.info.updated + (L.info.by ? ' by ' + L.info.by : '') + '.' : '.']));
     if (L.info && L.info.problems && L.info.problems.length) {
