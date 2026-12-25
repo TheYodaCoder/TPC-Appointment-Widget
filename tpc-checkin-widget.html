@@ -43,6 +43,8 @@
   .tag.ok { color:var(--in); border-color:var(--in); } .tag.flag { color:var(--warn); border-color:var(--warn); }
   .seat-txt { color:var(--accent); font-weight:bold; } .in-txt { color:var(--in); font-weight:bold; } .out-txt { color:var(--out); font-weight:bold; }
   .right { text-align:right; white-space:nowrap; font-size:13px; }
+  .printcard { border-left:6px solid var(--accent); }
+  @media print { header, #tabs, #toolbar, #scanbar, .noprint { display:none !important; } body { background:#fff; } .panel { break-inside:avoid; border-color:#999; } }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
   .panel h2 { font-size:16px; margin:0 0 8px; } .panel h3 { font-size:14px; margin:12px 0 4px; }
   dl { display:grid; grid-template-columns:minmax(120px, 30%) 1fr; gap:4px 12px; margin:0; }
@@ -191,7 +193,7 @@
     return Object.keys(a).map(function (k) { return a[k]; }).filter(Boolean).join(' ').trim();
   }
   function flat(sub) {
-    var row = { _id: String(sub.id) };
+    var row = { _id: String(sub.id), _created: sub.created_at || '' };
     Object.keys(sub.answers || {}).forEach(function (qid) {
       var ans = sub.answers[qid], label = norm(ans.text);
       if (label && !SKIP[ans.type]) row[label] = answerText(ans);
@@ -241,7 +243,7 @@
     return { scope: scope, list: list };
   }
   function toExam(r) {
-    var x = { id: r._id }; Object.keys(F).forEach(function (k) { x[k] = g(r, F[k]); });
+    var x = { id: r._id, created: r._created || '' }; Object.keys(F).forEach(function (k) { x[k] = g(r, F[k]); });
     var p = parseStudents(x.students); x.scope = p.scope;
     x.roster = p.list.filter(function (e) { return p.scope === 'class' || e.picked; });   // students who may book this exam
     x.all = p.list;
@@ -324,8 +326,8 @@
   function demoData() {
     var t = todayIso(), n = nowMin();
     st.exams = {
-      '900001': { id: '900001', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', handout: 'Formula sheet, 2 pages of scratch paper', startHow: 'Hand out the printed exam.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
-      '900002': { id: '900002', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', handout: 'Lab data packet', handoutReturn: true, scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
+      '900001': { id: '900001', created: '2026-12-18 09:42:00', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', handout: 'Formula sheet, 2 pages of scratch paper', startHow: 'Hand out the printed exam.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
+      '900002': { id: '900002', created: '2026-12-21 14:05:00', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', handout: 'Lab data packet', handoutReturn: true, scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
     };
     var mk = function (id, name, examId, startMin, minutes, extra) {
       var x = st.exams[examId];
@@ -426,7 +428,7 @@
   }
 
   /* ================= views ================= */
-  var TABS = [['today', 'Appointments'], ['week', 'Week'], ['roster', 'Roster'], ['seats', 'Seats'], ['settings', 'Settings']];
+  var TABS = [['today', 'Appointments'], ['week', 'Week'], ['print', 'To print'], ['roster', 'Roster'], ['seats', 'Seats'], ['settings', 'Settings']];
   function unlocked() { return st.demo || !!st.apiKey; }
 
   function render() {
@@ -453,6 +455,7 @@
       if (st.error) kids.push(h('p', { class: 'error', role: 'alert', text: st.error }));
       if (st.tab === 'today') kids = kids.concat(todayView());
       else if (st.tab === 'week') kids = kids.concat(weekView());
+      else if (st.tab === 'print') kids = kids.concat(printView());
       else if (st.tab === 'roster') kids = kids.concat(rosterView());
       else if (st.tab === 'seats') kids = kids.concat(seatsView());
       else kids = kids.concat(settingsView());
@@ -543,6 +546,69 @@
     var p = st.date.split('-'), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), sunday = shiftDate(st.date, -dow);
     return cfg.weekDays.map(function (n) { return shiftDate(sunday, n); });
   }
+  /* ---- To print: every exam that still needs printing, soonest appointment first ---- */
+  function usStamp(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s || ''));
+    if (!m) return '';
+    var hr = Number(m[4]);
+    return m[2] + '/' + m[3] + '/' + m[1] + ' ' + (hr % 12 || 12) + ':' + m[5] + (hr < 12 ? ' AM' : ' PM');
+  }
+  function printView() {
+    var P = st.print = st.print || { range: 'week', done: false, busy: '' }, q = norm(st.search), today = todayIso(), kids = [];
+    var until = P.range === 'today' ? today : P.range === 'two' ? shiftDate(today, 2) : P.range === 'week' ? shiftDate(today, 7) : '9999-12-31';
+    var needs = function (a) { var x = st.exams[a.examId]; return /paper/i.test(a.modality || (x && x.modality) || '') || !!(x && x.handout); };
+    var live = st.appts.filter(function (a) { return a.date >= today && a.date <= until && !hidden(a) && !isIn(a) && !isOut(a) && !/^no-?show/i.test(a.status) && needs(a) && matches(a, q); });
+    var waiting = live.filter(function (a) { return !a.printed; }), groups = {}, order = [];
+    (P.done ? live : waiting).forEach(function (a) {
+      var key = a.examId || norm(a.exam + '|' + a.instructor);
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(a);
+    });
+    var first = function (k) { return groups[k].map(function (a) { return a.date + ' ' + pad(Math.max(0, toMin(a.start))); }).sort()[0]; };
+    order.sort(function (k1, k2) { return first(k1) < first(k2) ? -1 : first(k1) > first(k2) ? 1 : 0; });
+    var mark = function (rows, value, key) {
+      P.busy = key; render();
+      rows.reduce(function (p, a) { return p.then(function () { return save(a, { printed: value }); }); }, Promise.resolve())
+        .then(function () { P.busy = ''; st.error = ''; render(); }).catch(function (e) { P.busy = ''; st.error = 'Not saved: ' + e.message; render(); });
+    };
+    kids.push(h('div', { class: 'actions noprint', style: 'margin:0 0 10px;align-items:center', role: 'group', 'aria-label': 'Appointments through' },
+      [h('b', { text: 'Show appointments:' })].concat([['today', 'Today'], ['two', 'Next 2 days'], ['week', 'Next 7 days'], ['all', 'All upcoming']].map(function (r) {
+        return h('button', { type: 'button', 'aria-pressed': String(P.range === r[0]), text: r[1], onclick: function () { P.range = r[0]; render(); } });
+      })).concat([h('label', { style: 'display:flex;gap:6px;align-items:center;margin:0 0 0 8px;font-weight:normal' }, [
+        h('input', { type: 'checkbox', id: 'prDone', checked: P.done ? 'checked' : false, onchange: function (e) { P.done = e.target.checked; render(); } }), 'Show printed too']),
+        h('button', { type: 'button', text: 'Print this list', onclick: function () { window.print(); } })])));
+    kids.push(h('h2', { style: 'font-size:18px;margin:0 0 4px', text: waiting.length ? waiting.length + (waiting.length === 1 ? ' copy' : ' copies') + ' to print' : 'Nothing left to print' }));
+    kids.push(h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Soonest appointment first. One copy per student. Exam files are not stored here: individual exams come to the TPC email, and instructors bring class sets already printed.' }));
+    if (!order.length) kids.push(h('p', { class: 'muted', text: P.done ? 'No paper exams or packets are booked in this range.' : 'Every paper exam and packet in this range is marked printed.' }));
+    order.forEach(function (key) {
+      var rows = groups[key].slice().sort(function (a, b) { return (a.date + pad(Math.max(0, toMin(a.start)))).localeCompare(b.date + pad(Math.max(0, toMin(b.start)))) || a.name.localeCompare(b.name); });
+      var a0 = rows[0], x = st.exams[a0.examId], left = rows.filter(function (a) { return !a.printed; });
+      var paper = /paper/i.test(a0.modality || (x && x.modality) || ''), soon = a0.date === today ? 'Today' : a0.date === shiftDate(today, 1) ? 'Tomorrow' : '';
+      var what = [paper ? 'The exam' : '', x && x.handout ? 'Packet: ' + x.handout : ''].filter(Boolean).join(' + ');
+      var tags = [];
+      if (soon) tags.push(h('span', { class: 'tag flag', style: 'font-weight:bold', text: 'First student ' + soon.toLowerCase() }));
+      tags.push(h('span', { class: 'tag ' + (left.length ? 'flag' : 'ok'), text: left.length ? left.length + ' of ' + rows.length + ' still to print' : '\u2713 All printed' }));
+      if (x) tags.push(h('span', { class: 'tag', text: x.scope === 'individual' ? 'Individual: print from the file sent to the TPC' : 'Entire class: instructor brings printed copies' }));
+      else tags.push(h('span', { class: 'tag flag', text: 'No exam on file' }));
+      kids.push(h('div', { class: 'panel printcard' }, [
+        h('div', { class: 'actions', style: 'margin:0;align-items:flex-start' }, [
+          h('div', { style: 'flex:1;min-width:220px' }, [
+            h('h3', { style: 'margin:0', text: [a0.course, a0.exam].filter(Boolean).join(' | ') }),
+            h('div', { text: [a0.instructor, x && x.instructorEmail, a0.crn ? 'Class ' + a0.crn : ''].filter(Boolean).join(' | ') })]),
+          left.length ? h('button', { type: 'button', class: 'primary noprint', disabled: P.busy ? 'disabled' : false, text: P.busy === key ? 'Saving...' : (left.length === 1 ? 'Mark printed' : 'Mark all ' + left.length + ' printed'), 'aria-label': 'Mark printed: ' + a0.exam, onclick: function () { mark(left, 'Yes', key); } }) : null]),
+        h('div', { style: 'margin:6px 0' }, tags),
+        dl([['What to print', what], ['Copies', String(left.length || rows.length)], ['First appointment', fmtDay(a0.date) + ', ' + a0.start],
+            ['Submitted by instructor', x && x.created ? usStamp(x.created) : ''], ['Comments for staff', x && x.comments && !/^none$/i.test(x.comments) ? x.comments : '']]),
+        h('table', {}, [h('thead', {}, [h('tr', {}, ['Student', 'Appointment', 'Allowed', 'Printed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+          h('tbody', {}, rows.map(function (a) {
+            return h('tr', {}, [h('td', { text: a.name || a.email }), h('td', { text: fmtDay(a.date) + ', ' + a.start }), h('td', { text: hm(a.minutes) }),
+              h('td', {}, [a.printed ? h('span', { class: 'tag ok', text: '\u2713 Printed' }) : h('span', { class: 'tag flag', text: 'Not yet' }), ' ',
+                h('button', { type: 'button', class: 'noprint', disabled: P.busy ? 'disabled' : false, text: a.printed ? 'Undo' : 'Printed', 'aria-label': (a.printed ? 'Undo printed: ' : 'Mark printed: ') + (a.name || a.email), onclick: function () { mark([a], a.printed ? '' : 'Yes', a.id); } })])]);
+          }))])]));
+    });
+    return kids;
+  }
+
   function weekView() {
     var q = norm(st.search), dates = weekDates(), today = todayIso(), kids = [];
     var go = function (iso) { st.date = iso; $('day').value = iso; render(); };
@@ -694,7 +760,7 @@
       ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
       ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
       ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''], ['Time used', usedText(a)],
-      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
+      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam submitted by instructor', x && x.created ? usStamp(x.created) : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
 
     kids.push(h('h3', { text: 'Exam information from the instructor' }));
     if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
