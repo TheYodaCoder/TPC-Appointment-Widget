@@ -643,7 +643,7 @@
   }
   function seatsView() {
     var occ = occupied();
-    return [h('p', { class: 'muted', text: Object.keys(occ).length + ' of ' + cfg.seats + ' seats in use. Green is free, red is taken, yellow has 10 minutes or less. Tables 1 to ' + cfg.paperTables + ' are for paper exams.' }),
+    return [h('p', { class: 'muted', text: Object.keys(occ).length + ' of ' + cfg.seats + ' seats in use. Green is free, red is taken, yellow has 10 minutes or less. Tables 1 to ' + cfg.paperTables + ' are for paper exams. Tap a taken seat to move the student, release the seat or check them out.' }),
       seatGrid(function (n, a) { if (a) openDetail(a.id); })];
   }
 
@@ -698,7 +698,7 @@
       var ready = draft.seat && (mode === 'move' || draft.by) && (!draft.taker || draft.override);
       kids.push(h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', disabled: !ready || st.busy ? 'disabled' : false, text: mode === 'in' ? 'Check in to ' + (draft.seat ? seatLabel(draft.seat) : 'seat') : 'Move to ' + (draft.seat ? seatLabel(draft.seat) : 'seat'),
-          onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat }); } }),
+          onclick: function () { act(mode === 'in' ? { seat: draft.seat, inTime: stamp(), inBy: draft.by, status: 'Checked In' } : { seat: draft.seat, notes: (a.notes ? a.notes + ' ' : '') + (a.seat ? 'Moved from ' + seatLabel(a.seat) + ' to ' : 'Seated at ') + seatLabel(draft.seat) + ' by ' + (cfg.desk || 'staff') + ' on ' + stamp() + '.' }); } }),
         h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
     }
     /* --- check-out step --- */
@@ -750,7 +750,10 @@
       var btns = [];
       if (isIn(a)) {
         btns.push(h('button', { type: 'button', class: 'primary', text: 'Check out', onclick: function () { draft.by = ''; redo('out'); } }));
-        btns.push(h('button', { type: 'button', text: 'Move seat', onclick: function () { redo('move'); } }));
+        btns.push(h('button', { type: 'button', text: a.seat ? 'Move seat' : 'Assign a seat', onclick: function () { redo('move'); } }));
+        if (a.seat) btns.push(h('button', { type: 'button', text: 'Release seat', onclick: function () {
+          act({ seat: '', notes: (a.notes ? a.notes + ' ' : '') + seatLabel(a.seat) + ' released by ' + (cfg.desk || 'staff') + ' on ' + stamp() + '.' });
+        } }));
         btns.push(h('button', { type: 'button', text: 'Clear check-in', onclick: function () { act({ seat: '', inTime: '', inBy: '', status: 'Booked' }); } }));
       } else if (isOut(a)) {
         if (/^filed/i.test(a.filing)) btns.push(h('button', { type: 'button', class: 'primary', text: 'Instructor picked up the exam', onclick: function () { act({ filing: 'Picked Up' }); } }));
