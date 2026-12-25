@@ -29,6 +29,8 @@
   .card { display:block; width:100%; text-align:left; padding:12px; margin:0 0 8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
   .card[aria-pressed="true"] { border:2px solid var(--accent); background:#FBEFF1; padding:11px; }
   .card b { display:block; font-size:15px; }
+  .card.closed { background:var(--full); color:var(--muted); border-style:dashed; }
+  .group { font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:12px 0 6px; }
   .card span { display:block; color:var(--muted); font-size:13px; }
   .note { border-left:5px solid var(--accent); background:#FBEFF1; padding:10px 12px; border-radius:6px; margin:10px 0; font-size:14px; }
   .muted { color:var(--muted); font-size:13px; }
@@ -117,7 +119,8 @@
           var found = params.crn === '12345';
           resolve({ ok: true, manualDays: days, closes: '5:00 PM', exams: !found ? [] : [
             { id: '900001', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 2', modality: 'Paper', start: days[0], due: days[4], baseMinutes: 90, multiplier: 1.5, minutes: 135, days: days.slice(0, 5), existing: null },
-            { id: '900002', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 4', modality: 'Computer', start: days[0], due: days[7], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: days, existing: { date: days[1], start: '10:00 AM' } }
+            { id: '900002', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 4', modality: 'Computer', start: days[0], due: days[7], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: days, existing: { date: days[1], start: '10:00 AM' } },
+            { id: '900003', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 1', modality: 'Paper', start: '2026-01-05', due: '2026-01-09', baseMinutes: 90, multiplier: 1.5, minutes: 135, days: [], existing: null, state: 'past', taken: false }
           ] });
         } else {
           var slots = [], minutes = Number(params.minutes);
@@ -195,14 +198,24 @@
     if (state.exams) {
       if (state.exams.length) {
         kids.push(h('h3', { text: '1. Choose your exam' }));
-        state.exams.forEach(function (x) {
-          var extra = x.multiplier > 1 ? ' (includes your extended time)' : '';
-          kids.push(h('button', { type: 'button', class: 'card', 'aria-pressed': String(state.exam === x), onclick: function () { chooseExam(x); } }, [
-            h('b', { text: x.exam + ' - ' + x.course }),
-            h('span', { text: 'Instructor: ' + x.instructor + (x.modality ? ' | ' + x.modality : '') }),
-            h('span', { text: 'Your time: ' + hm(x.minutes) + extra + (x.due ? ' | Test by ' + fmtDay(x.due) : '') }),
-            x.existing ? h('span', { text: 'You already booked ' + fmtDay(x.existing.date) + ' at ' + x.existing.start + '. A new time replaces it.' }) : null
-          ]));
+        var groups = [['open', 'Available now'], ['upcoming', 'Coming up'], ['past', 'Past exams (closed)']];
+        groups.forEach(function (grp) {
+          var list = state.exams.filter(function (x) { return (x.state || 'open') === grp[0]; });
+          if (!list.length) return;
+          kids.push(h('div', { class: 'group', text: grp[1] }));
+          list.forEach(function (x) {
+            var extra = x.multiplier > 1 ? ' (includes your extended time)' : '', past = grp[0] === 'past';
+            var lines = [h('b', { text: x.exam + ' - ' + x.course }),
+              h('span', { text: 'Instructor: ' + x.instructor + (x.modality ? ' | ' + x.modality : '') })];
+            if (past) {
+              lines.push(h('span', { text: (x.taken ? 'You completed this exam. ' : '') + 'Testing ended ' + fmtDay(x.due) + '.' + (x.taken ? '' : ' To take it, please contact your instructor.') }));
+              return kids.push(h('div', { class: 'card closed' }, lines));
+            }
+            lines.push(h('span', { text: 'Your time: ' + hm(x.minutes) + extra + ' | ' + (grp[0] === 'upcoming' ? 'Testing opens ' + fmtDay(x.start) : 'Test') + (x.due ? ' through ' + fmtDay(x.due) : '') }));
+            if (x.taken) lines.push(h('span', { text: 'You already completed this exam.' }));
+            if (x.existing) lines.push(h('span', { text: 'You already booked ' + fmtDay(x.existing.date) + ' at ' + x.existing.start + '. A new time replaces it.' }));
+            kids.push(h('button', { type: 'button', class: 'card', 'aria-pressed': String(state.exam === x), onclick: function () { chooseExam(x); } }, lines));
+          });
         });
         kids.push(h('p', { class: 'muted', text: 'Do not see your exam? Please contact your instructor.' }));
       } else {
@@ -214,7 +227,7 @@
     /* Step 3: the day */
     if (state.exam) {
       kids.push(h('h3', { text: '2. Choose a day' }));
-      if (!state.exam.days.length) kids.push(h('div', { class: 'note', text: 'There are no open days left for this exam. Please contact your instructor.' }));
+      if (!state.exam.days.length) kids.push(h('div', { class: 'note', text: state.exam.state === 'upcoming' ? 'Booking for this exam is not open yet. Check back closer to ' + fmtDay(state.exam.start) + '.' : 'There are no open days left for this exam. Please contact your instructor.' }));
       kids.push(h('div', { class: 'chips' }, state.exam.days.map(function (d) {
         return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.date === d), text: fmtDay(d), onclick: function () { chooseDate(d); } });
       })));
