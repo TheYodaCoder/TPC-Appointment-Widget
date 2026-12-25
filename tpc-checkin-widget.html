@@ -337,7 +337,8 @@
       mk('3', 'Chris Patel', '900002', r(n + 15), 60),
       mk('4', 'Dee Morgan', '900001', r(n + 30), 90, { printed: 'Yes' }),
       mk('5', 'Eli Brooks', '900002', r(n + 60), 60, { flags: 'Over capacity' }),
-      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' })
+      mk('6', 'Fran Gomez', '900001', r(n - 180), 90, { status: 'Checked Out', seat: '7', inTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 178)), inBy: 'JB', outTime: usDate(t) + ' ' + fmtTime(Math.max(0, n - 80)), outBy: 'JM', printed: 'Yes', filing: 'Filed' }),
+      mk('7', 'Dee Morgan', '900001', r(n - 240), 90, { status: 'Replaced', notes: 'Replaced by the student with a new booking (4) on ' + usDate(t) + ' 8:02 AM.' })
     ];
   }
 
@@ -365,6 +366,12 @@
     return map;
   }
   function seatLabel(n) { return (Number(n) <= cfg.paperTables ? 'Table ' : 'Seat ') + n; }
+  /** Who replaced an appointment, from the note the link script leaves on it. */
+  function replacedBy(a) {
+    if (/Replaced by a Staff Assisted booking/i.test(a.notes)) return 'Replaced by staff';
+    if (/Replaced by the student/i.test(a.notes)) return 'Replaced by the student';
+    return 'Replaced';
+  }
   function matches(a, q) { return !q || norm([a.name, a.exam, a.course, a.instructor, a.crn, a.email].join(' ')).indexOf(q) >= 0; }
 
   /* ================= DOM helpers ================= */
@@ -500,6 +507,7 @@
     if (a.filing) tags.push(h('span', { class: 'tag ok', text: /^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed for pickup' }));
     if (st.exams[a.examId] && st.exams[a.examId].handout) tags.push(h('span', { class: 'tag flag', text: 'Packet' }));
     if (a.printed) tags.push(h('span', { class: 'tag ok', text: '\u2713 Printed' }));
+    if (hidden(a)) tags.push(h('span', { class: 'tag flag', text: replacedBy(a) }));
     if (/^no-?show/i.test(a.status)) tags.push(h('span', { class: 'tag flag', text: 'No-show' }));
     if (a.flags) tags.push(h('span', { class: 'tag flag', text: a.flags }));
     return h('button', { type: 'button', class: 'row', onclick: function () { openDetail(a.id); } }, [
@@ -510,12 +518,18 @@
       h('span', { class: 'right' }, right)]);
   }
   function todayView() {
-    var q = norm(st.search), list = st.appts.filter(function (a) { return a.date === st.date && !hidden(a) && matches(a, q); });
+    var q = norm(st.search), onDay = st.appts.filter(function (a) { return a.date === st.date && matches(a, q); });
+    var gone = onDay.filter(hidden), list = onDay.filter(function (a) { return !hidden(a); });
     list.sort(function (a, b) { return toMin(a.start) - toMin(b.start) || a.name.localeCompare(b.name); });
     var inNow = list.filter(isIn).length, done = list.filter(isOut).length;
     var kids = [h('p', { class: 'muted', text: fmtDay(st.date) + ': ' + list.length + ' appointments, ' + inNow + ' checked in, ' + done + ' checked out' })];
     if (!list.length) kids.push(h('div', { class: 'panel', text: st.loaded ? 'No appointments match.' : 'Loading...' }));
-    return kids.concat(list.map(rowFor));
+    kids = kids.concat(list.map(rowFor));
+    if (gone.length) {
+      kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', 'aria-expanded': String(!!st.showGone), text: (st.showGone ? 'Hide' : 'Show') + ' replaced appointments (' + gone.length + ')', onclick: function () { st.showGone = !st.showGone; render(); } })]));
+      if (st.showGone) kids = kids.concat(gone.map(rowFor));
+    }
+    return kids;
   }
 
   /* ---- week: exams organized per day, Tuesday to Saturday ---- */
@@ -748,9 +762,22 @@
         } }),
         h('button', { type: 'button', text: 'Back', onclick: function () { draft.ed = null; redo(null); } })]));
     }
+    /* --- a replaced appointment is a record only --- */
+    else if (hidden(a)) {
+      kids.push(h('div', { class: 'remind', text: replacedBy(a) + '. This appointment is kept as a record. Use the student\'s newer appointment.' }));
+    }
     /* --- main buttons --- */
     else {
       var btns = [];
+      var resendBtn = h('button', { type: 'button', disabled: st.busy ? 'disabled' : false, text: 'Resend confirmation email', onclick: function () {
+        if (st.demo) { draft.err = ''; draft.msg = 'Sample data: no email was sent.'; return redo(); }
+        if (!cfg.backend || !cfg.staffKey) { draft.msg = ''; draft.err = 'Add the link script address and the staff key in Settings first.'; return redo(); }
+        st.busy = true; draft.err = ''; draft.msg = ''; redo();
+        fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams({ action: 'resend', key: cfg.staffKey, id: a.id, by: cfg.desk || 'Staff' }).toString())
+          .then(function (r) { return r.json(); })
+          .then(function (j) { st.busy = false; if (j.ok) { draft.msg = 'Confirmation email sent to ' + j.to + '.'; if (j.notes) a.notes = j.notes; } else draft.err = j.error || 'The email was not sent.'; redo(); })
+          .catch(function () { st.busy = false; draft.err = 'Could not reach the link script. The email was not sent.'; redo(); });
+      } });
       if (isIn(a)) {
         btns.push(h('button', { type: 'button', class: 'primary', text: 'Check out', onclick: function () { draft.by = ''; redo('out'); } }));
         btns.push(h('button', { type: 'button', text: a.seat ? 'Move seat' : 'Assign a seat', onclick: function () { redo('move'); } }));
@@ -770,9 +797,11 @@
       if (a.inTime) btns.push(h('button', { type: 'button', text: 'Edit check-in time', onclick: function () { draft.ed = null; draft.by = ''; redo('editIn'); } }));
       if (a.outTime) btns.push(h('button', { type: 'button', text: 'Edit check-out time', onclick: function () { draft.ed = null; draft.by = ''; redo('editOut'); } }));
       if (!isOut(a)) btns.push(h('button', { type: 'button', text: a.printed ? 'Unmark printed' : 'Mark exam printed', onclick: function () { act({ printed: a.printed ? '' : 'Yes' }); } }));
+      btns.push(resendBtn);
       kids.push(h('div', { class: 'actions' }, btns));
     }
     if (st.busy) kids.push(h('p', { class: 'muted', text: 'Saving...' }));
+    if (draft.msg) kids.push(h('p', { class: 'in-txt', role: 'status', text: draft.msg }));
     if (draft.err) kids.push(h('p', { class: 'error', role: 'alert', text: draft.err }));
 
     $('modal').replaceChildren(h('div', { class: 'panel' }, kids));
