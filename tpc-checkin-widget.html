@@ -41,10 +41,15 @@
   .simple .lbl { display:block; font-size:12px; font-weight:bold; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
   .simple b { display:block; font-size:22px; line-height:1.3; overflow-wrap:anywhere; } .simple .muted { display:block; margin-top:2px; }
   .simple.turnin { border-left:6px solid var(--accent); }
-  .rowwrap { display:flex; gap:6px; align-items:stretch; margin-bottom:6px; } .rowwrap .row { margin-bottom:0; flex:1 1 auto; min-width:0; }
-  .rowgo { flex:0 0 112px; font-weight:bold; color:#fff; border:0; } .rowgo.in { background:#1a7f45; } .rowgo.out { background:#c22f2f; }
-  .rowgo:hover { filter:brightness(1.1); }
-  @media (max-width:560px) { .rowwrap { flex-direction:column; } .rowgo { flex:0 0 auto; } }
+  /* one card per appointment: the row opens the student, the small pill on the right checks in or out */
+  .rowwrap { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding-right:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .rowwrap:hover { border-color:var(--muted); }
+  .rowwrap .row { margin-bottom:0; flex:1 1 auto; min-width:0; border:0; background:none; border-radius:8px; }
+  .rowgo { flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; padding:6px 14px; border-radius:999px; font-size:14px; font-weight:bold; white-space:nowrap; background:var(--panel); }
+  .rowgo::before { content:''; width:9px; height:9px; border-radius:50%; background:currentColor; }
+  .rowgo.in { color:var(--in); border:1.5px solid var(--in); } .rowgo.out { color:var(--out); border:1.5px solid var(--out); }
+  .rowgo.in:hover { background:var(--in); color:var(--panel); } .rowgo.out:hover { background:var(--out); color:var(--panel); }
+  @media (max-width:560px) { .rowwrap { flex-wrap:wrap; padding:0 10px 10px; } .rowwrap .row { flex-basis:100%; padding-left:2px; padding-right:2px; } .rowgo { margin-left:auto; } }
   .row b { display:block; }
   .dot { width:14px; height:14px; border-radius:50%; flex:0 0 14px; border:2px solid var(--muted); }
   .dot.in { background:var(--in); border-color:var(--in); } .dot.out { background:var(--out); border-color:var(--out); } .dot.booked { background:var(--muted); }
