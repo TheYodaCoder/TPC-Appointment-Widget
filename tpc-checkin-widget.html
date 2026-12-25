@@ -900,6 +900,50 @@
     if (active && $(active)) $(active).focus();
   }
 
+  /* ---- booking rules: saved in the link script, apply to every student ---- */
+  var rulesBox = { rules: null, msg: '', busy: false, asked: false };
+  function rulesCall(extra) {
+    var q = new URLSearchParams(Object.assign({ action: 'rules', key: cfg.staffKey }, extra || {})).toString();
+    return fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + q).then(function (r) { return r.json(); });
+  }
+  function rulesPanel() {
+    var R = rulesBox, kids = [h('h2', { text: 'Booking rules' }),
+      h('p', { class: 'muted', text: 'These apply to every student booking and are saved in the link script, so they are the same on every front desk computer. Staff Assisted bookings are not limited by them.' })];
+    if (!cfg.backend || !cfg.staffKey) { kids.push(h('p', { class: 'muted', text: 'Add the link script web app URL and the staff key above, save, and the rules will load here.' })); return h('div', { class: 'panel', style: 'max-width:620px' }, kids); }
+    if (!R.rules && !R.asked) {
+      R.asked = true; R.busy = true;
+      rulesCall().then(function (j) { R.busy = false; if (j.ok) R.rules = j.rules; else R.msg = j.error || 'The rules did not load.'; if (st.tab === 'settings') render(); })
+        .catch(function () { R.busy = false; R.msg = 'Could not reach the link script.'; if (st.tab === 'settings') render(); });
+    }
+    if (R.rules) {
+      var r = R.rules, closed = r.CLOSED_WEEKDAYS || [];
+      kids.push(h('div', { class: 'field' }, [h('label', { text: 'Days students can book' }), h('div', { class: 'actions', style: 'margin-top:4px', role: 'group', 'aria-label': 'Days students can book' }, DAY_NAMES.map(function (n, i) {
+        return h('button', { type: 'button', 'aria-pressed': String(closed.indexOf(i) < 0), text: n.slice(0, 3), onclick: function () {
+          var at = closed.indexOf(i); if (at < 0) closed.push(i); else closed.splice(at, 1); r.CLOSED_WEEKDAYS = closed; render();
+        } });
+      }))]));
+      var f = function (id, label, value, type, on) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('input', { id: id, type: type, value: value, oninput: function (e) { on(e.target.value); }, onchange: function (e) { on(e.target.value); } })]); };
+      kids.push(f('rOpen', 'First start time of the day', r.OPEN, 'time', function (v) { r.OPEN = v; }));
+      kids.push(f('rClose', 'Closing time (every exam must end by this)', r.CLOSE, 'time', function (v) { r.CLOSE = v; }));
+      kids.push(f('rCap', 'Seats that can be in use at the same moment', r.CAPACITY, 'number', function (v) { r.CAPACITY = v; }));
+      kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
+      kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
+      kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as YYYY-MM-DD' }),
+        h('textarea', { id: 'rDates', style: 'width:100%;max-width:460px;min-height:90px', oninput: function (e) { r.CLOSED_DATES = e.target.value.split(/[\s,]+/).filter(Boolean); } }, [(r.CLOSED_DATES || []).join('\n')])]));
+      kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: R.busy ? 'disabled' : false, text: R.busy ? 'Saving...' : 'Save booking rules', onclick: function () {
+        R.busy = true; R.msg = ''; render();
+        rulesCall({ save: JSON.stringify(r) }).then(function (j) {
+          R.busy = false;
+          if (j.ok) { R.rules = j.rules; R.msg = 'Booking rules saved. They apply to new bookings right away.'; cfg.closes = j.rules.CLOSE; lsSet(LS_CFG, JSON.stringify(cfg)); }
+          else R.msg = j.error || 'Not saved.';
+          render();
+        }).catch(function () { R.busy = false; R.msg = 'Could not reach the link script. Not saved.'; render(); });
+      } })]));
+    } else if (R.busy) kids.push(h('p', { class: 'muted', text: 'Loading the rules...' }));
+    if (R.msg) kids.push(h('p', { class: /saved\./.test(R.msg) ? 'muted' : 'error', role: 'status', text: R.msg }));
+    return h('div', { class: 'panel', style: 'max-width:620px' }, kids);
+  }
+
   /* ---- settings ---- */
   function settingsView() {
     var f = function (id, label, value, type) { return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('input', { id: id, type: type || 'text', value: value })]); };
@@ -929,12 +973,14 @@
             api: /^https:\/\//.test($('sApi').value.trim()) ? $('sApi').value.trim().replace(/\/+$/, '') : cfg.api };
           cfg = Object.assign({}, cfg, next);
           var ok = lsSet(LS_CFG, JSON.stringify(cfg));
+          rulesBox.rules = null; rulesBox.asked = false; rulesBox.msg = '';
           st.loaded = false; loadData().then(render);
           msg.textContent = ok ? 'Saved.' : 'Saved for now. This browser would not keep the settings after you close the page.';
         } }),
         h('button', { type: 'button', text: 'Forget my API key on this computer', onclick: function () { lsSet(LS_KEY, null); st.apiKey = ''; st.demo = false; st.appts = []; st.exams = {}; render(); } })]),
       msg,
-      h('p', { class: 'muted', text: 'Your API key is never shown here. It is stored encrypted with your PIN in this browser only. Made by Justin B.' })])];
+      h('p', { class: 'muted', text: 'Your API key is never shown here. It is stored encrypted with your PIN in this browser only. Made by Justin B.' })]),
+      rulesPanel()];
   }
 
   /* ================= start ================= */
