@@ -117,7 +117,7 @@
   var F = { instructor: 'Instructor Name', instructorEmail: 'Instructor Email', phone: 'Instructor Phone Number', course: 'Course',
             crn: 'Class Number', exam: 'Exam Name', start: 'Exam Start Date', due: 'Exam Due Date', minutes: 'Length of Test (Minutes)',
             modality: 'Exam Modality', students: 'Students', materials: 'Materials Allowed', lms: 'Learning Management System (LMS)',
-            sites: 'Allowed Websites', startHow: 'Start Instructions', password: 'Exam Password', handout: 'Hand Out With Exam', collect: 'Collect at Check-Out', file: 'Exam File',
+            sites: 'Allowed Websites', startHow: 'Start Instructions', password: 'Exam Password', handout: 'Hand Out With Exam', collect: 'Collect at Check-Out', file: 'Exam File', files: 'Exam Files',
             comments: 'Comments for Proctoring Staff' };
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -242,12 +242,37 @@
     if (scope === 'individual' && !list.some(function (e) { return e.picked; })) list.forEach(function (e) { e.picked = true; });
     return { scope: scope, list: list };
   }
+  /** The "Exam Files" column: one file per line, driveFileId | name | bytes | uploaded. */
+  function parseFiles(text) {
+    return String(text || '').split(/\r?\n/).map(function (line) {
+      var p = line.split('|').map(function (s) { return s.trim(); });
+      return /^[A-Za-z0-9_-]{10,}$/.test(p[0] || '') ? { id: p[0], name: p[1] || 'exam file', size: Number(p[2]) || 0, uploaded: p[3] || '' } : null;
+    }).filter(Boolean);
+  }
+  /** Staff open an attached exam file through the link script. The tab is opened first so the browser does not block it. */
+  function openExamFile(x, f, report) {
+    if (st.demo) return report('Sample data: there is no real file to open.');
+    if (!cfg.backend || !cfg.staffKey) return report('Add the link script address and the staff key in Settings first.');
+    var win = window.open('', '_blank');
+    report('Opening ' + f.name + '...');
+    fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams({ action: 'examfile', key: cfg.staffKey, exam: x.id, file: f.id }).toString())
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { if (win) win.close(); return report(j.error || 'The file could not be opened.'); }
+        var bin = atob(j.data), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([bytes], { type: j.type }));
+        if (win && /pdf|image/.test(j.type)) { win.location = url; report(''); }
+        else { if (win) win.close(); var a = h('a', { href: url, download: j.name }); document.body.appendChild(a); a.click(); a.remove(); report(j.name + ' was downloaded. Open it to print.'); }
+      }).catch(function () { if (win) win.close(); report('Could not reach the link script.'); });
+  }
   function toExam(r) {
     var x = { id: r._id, created: r._created || '' }; Object.keys(F).forEach(function (k) { x[k] = g(r, F[k]); });
     var p = parseStudents(x.students); x.scope = p.scope;
     x.roster = p.list.filter(function (e) { return p.scope === 'class' || e.picked; });   // students who may book this exam
     x.all = p.list;
     x.handoutReturn = /^y/i.test(g(r, 'Return Handout'));
+    x.files = parseFiles(x.files);
     return x;
   }
 
@@ -327,7 +352,7 @@
     var t = todayIso(), n = nowMin();
     st.exams = {
       '900001': { id: '900001', created: '2026-12-18 09:42:00', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', handout: 'Formula sheet, 2 pages of scratch paper', startHow: 'Hand out the printed exam.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
-      '900002': { id: '900002', created: '2026-12-21 14:05:00', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', handout: 'Lab data packet', handoutReturn: true, scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
+      '900002': { id: '900002', created: '2026-12-21 14:05:00', files: [{ id: 'sampleFileId01', name: 'Lab data packet.pdf', size: 184320, uploaded: '12/21/2026 2:05 PM' }], instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', handout: 'Lab data packet', handoutReturn: true, scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
     };
     var mk = function (id, name, examId, startMin, minutes, extra) {
       var x = st.exams[examId];
@@ -547,11 +572,18 @@
     return cfg.weekDays.map(function (n) { return shiftDate(sunday, n); });
   }
   /* ---- To print: every exam that still needs printing, soonest appointment first ---- */
+  /** Jotform reports submission times in Eastern time. Show them in this computer's time. */
+  var JOTFORM_TZ = 'America/New_York';
   function usStamp(s) {
     var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s || ''));
     if (!m) return '';
-    var hr = Number(m[4]);
-    return m[2] + '/' + m[3] + '/' + m[1] + ' ' + (hr % 12 || 12) + ':' + m[5] + (hr < 12 ? ' AM' : ' PM');
+    var asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), d;
+    try {   // find the Eastern offset at that moment, then shift to the real instant
+      var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: JOTFORM_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+        .formatToParts(new Date(asUtc)).forEach(function (x) { p[x.type] = x.value; });
+      d = new Date(asUtc - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - asUtc));
+    } catch (e) { d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]); }
+    return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear() + ' ' + (d.getHours() % 12 || 12) + ':' + pad(d.getMinutes()) + (d.getHours() < 12 ? ' AM' : ' PM');
   }
   function printView() {
     var P = st.print = st.print || { range: 'week', done: false, busy: '' }, q = norm(st.search), today = todayIso(), kids = [];
@@ -578,7 +610,7 @@
         h('input', { type: 'checkbox', id: 'prDone', checked: P.done ? 'checked' : false, onchange: function (e) { P.done = e.target.checked; render(); } }), 'Show printed too']),
         h('button', { type: 'button', text: 'Print this list', onclick: function () { window.print(); } })])));
     kids.push(h('h2', { style: 'font-size:18px;margin:0 0 4px', text: waiting.length ? waiting.length + (waiting.length === 1 ? ' copy' : ' copies') + ' to print' : 'Nothing left to print' }));
-    kids.push(h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Soonest appointment first. One copy per student. Exam files are not stored here: individual exams come to the TPC email, and instructors bring class sets already printed.' }));
+    kids.push(h('p', { class: 'muted', style: 'margin:0 0 10px', text: 'Soonest appointment first. One copy per student. Press "Open to print" for an attached exam file. Instructors bring class sets already printed.' }));
     if (!order.length) kids.push(h('p', { class: 'muted', text: P.done ? 'No paper exams or packets are booked in this range.' : 'Every paper exam and packet in this range is marked printed.' }));
     order.forEach(function (key) {
       var rows = groups[key].slice().sort(function (a, b) { return (a.date + pad(Math.max(0, toMin(a.start)))).localeCompare(b.date + pad(Math.max(0, toMin(b.start)))) || a.name.localeCompare(b.name); });
@@ -588,7 +620,9 @@
       var tags = [];
       if (soon) tags.push(h('span', { class: 'tag flag', style: 'font-weight:bold', text: 'First student ' + soon.toLowerCase() }));
       tags.push(h('span', { class: 'tag ' + (left.length ? 'flag' : 'ok'), text: left.length ? left.length + ' of ' + rows.length + ' still to print' : '\u2713 All printed' }));
-      if (x) tags.push(h('span', { class: 'tag', text: x.scope === 'individual' ? 'Individual: print from the file sent to the TPC' : 'Entire class: instructor brings printed copies' }));
+      var files = (x && x.files) || [];
+      if (files.length) tags.push(h('span', { class: 'tag ok', text: '\u2713 ' + (files.length === 1 ? 'Exam file attached' : files.length + ' files attached') }));
+      else if (x) tags.push(h('span', { class: 'tag' + (x.scope === 'individual' && paper ? ' flag' : ''), text: x.scope === 'individual' ? 'No file attached: check the TPC email' : 'Entire class: instructor brings printed copies' }));
       else tags.push(h('span', { class: 'tag flag', text: 'No exam on file' }));
       kids.push(h('div', { class: 'panel printcard' }, [
         h('div', { class: 'actions', style: 'margin:0;align-items:flex-start' }, [
@@ -597,6 +631,10 @@
             h('div', { text: [a0.instructor, x && x.instructorEmail, a0.crn ? 'Class ' + a0.crn : ''].filter(Boolean).join(' | ') })]),
           left.length ? h('button', { type: 'button', class: 'primary noprint', disabled: P.busy ? 'disabled' : false, text: P.busy === key ? 'Saving...' : (left.length === 1 ? 'Mark printed' : 'Mark all ' + left.length + ' printed'), 'aria-label': 'Mark printed: ' + a0.exam, onclick: function () { mark(left, 'Yes', key); } }) : null]),
         h('div', { style: 'margin:6px 0' }, tags),
+        files.length ? h('div', { class: 'actions noprint', style: 'margin:6px 0 8px' }, files.map(function (f) {
+          return h('button', { type: 'button', class: 'primary', text: 'Open to print: ' + f.name, onclick: function () { openExamFile(x, f, function (m) { P.msg = m; P.msgKey = key; render(); }); } });
+        })) : null,
+        P.msg && P.msgKey === key ? h('p', { class: 'muted', role: 'status', style: 'margin:0 0 6px', text: P.msg }) : null,
         dl([['What to print', what], ['Copies', String(left.length || rows.length)], ['First appointment', fmtDay(a0.date) + ', ' + a0.start],
             ['Submitted by instructor', x && x.created ? usStamp(x.created) : ''], ['Comments for staff', x && x.comments && !/^none$/i.test(x.comments) ? x.comments : '']]),
         h('table', {}, [h('thead', {}, [h('tr', {}, ['Student', 'Appointment', 'Allowed', 'Printed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
@@ -767,7 +805,7 @@
       ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
       ['Modality', x.modality], ['Hand out with the exam', x.handout ? x.handout + (x.handoutReturn ? ' (collect at check-out and hold for the instructor)' : '') : ''], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
       ['Exam password', x.password ? passwordCell(x.password) : ''],
-      ['Collect at check-out', x.collect], ['Exam file', x.file ? linked(x.file) : ''], ['Comments', x.comments]]));
+      ['Collect at check-out', x.collect], ['Exam file', x.files && x.files.length ? x.files.map(function (f) { return f.name; }).join(', ') + ' (open it from the To print tab)' : (x.file ? linked(x.file) : '')], ['Comments', x.comments]]));
     else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
 
     /* --- check-in step --- */
