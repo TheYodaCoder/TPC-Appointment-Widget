@@ -241,6 +241,7 @@
     var p = parseStudents(x.students); x.scope = p.scope;
     x.roster = p.list.filter(function (e) { return p.scope === 'class' || e.picked; });   // students who may book this exam
     x.all = p.list;
+    x.handoutReturn = /^y/i.test(g(r, 'Return Handout'));
     return x;
   }
 
@@ -320,7 +321,7 @@
     var t = todayIso(), n = nowMin();
     st.exams = {
       '900001': { id: '900001', instructor: 'Dana Lee', instructorEmail: 'dlee@example.edu', course: 'MATH 96', crn: '12345', exam: 'Midterm 2', minutes: '90', modality: 'Paper', materials: 'Calculator, Formula sheet', handout: 'Formula sheet, 2 pages of scratch paper', startHow: 'Hand out the printed exam.', collect: 'Collect formula sheet and scratch paper', comments: 'NONE', scope: 'class', roster: [{ name: 'Alex Rivera', email: 'alex@example.edu', multiplier: 1 }, { name: 'Brooke Chen', email: 'brooke@example.edu', multiplier: 1.5 }, { name: 'Dee Morgan', email: 'dee@example.edu', multiplier: 1 }, { name: 'Fran Gomez', email: 'fran@example.edu', multiplier: 1 }, { name: 'Gus Tran', email: 'gus@example.edu', multiplier: 1 }, { name: 'Hana Ito', email: 'hana@example.edu', multiplier: 2 }] },
-      '900002': { id: '900002', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
+      '900002': { id: '900002', instructor: 'Sam Ortiz', instructorEmail: 'sortiz@example.edu', course: 'BIOL 107', crn: '54321', exam: 'Unit 3 Test', minutes: '60', modality: 'Computer', lms: 'Canvas', materials: 'None', startHow: 'Open Canvas, Quizzes, Unit 3 Test.', password: 'sample-pass', collect: '', comments: 'Lockdown browser required.', handout: 'Lab data packet', handoutReturn: true, scope: 'individual', roster: [{ name: 'Chris Patel', email: 'chris@example.edu', multiplier: 1 }] }
     };
     var mk = function (id, name, examId, startMin, minutes, extra) {
       var x = st.exams[examId];
@@ -374,6 +375,16 @@
     pairs.forEach(function (p) { if (p[1]) { kids.push(h('dt', { text: p[0] })); kids.push(h('dd', {}, [p[1]])); } });
     return h('dl', {}, kids);
   }
+  /** Everything staff must collect before check-out: the instructor's list, plus a packet that goes back to the instructor. */
+  function collectText(x) {
+    if (!x) return '';
+    var parts = [];
+    if (x.collect && !/^(none|no|n\/a)$/i.test(x.collect.trim())) parts.push(x.collect.trim());
+    if (x.handoutReturn && x.handout) parts.push('The packet or pages handed out (' + x.handout + '), to hold for the instructor');
+    return parts.join('. ');
+  }
+  /** Paper exams, and computer exams whose packet goes back to the instructor, are filed for pickup at check-out. */
+  function filesOnOut(a, x) { return /paper/i.test(a.modality || (x && x.modality) || '') || !!(x && x.handoutReturn && x.handout); }
   /** The exam password stays covered until staff press Show, so a student at the desk cannot read it off the screen. */
   function passwordCell(pw) {
     var value = h('span', { text: '\u2022\u2022\u2022\u2022\u2022\u2022 (hidden)' }), shown = false;
@@ -476,6 +487,7 @@
     if (a.modality) tags.push(h('span', { class: 'tag', text: a.modality }));
     if (/dsps|make/i.test(a.type)) tags.push(h('span', { class: 'tag', text: a.type }));
     if (a.filing) tags.push(h('span', { class: 'tag ok', text: /^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed for pickup' }));
+    if (st.exams[a.examId] && st.exams[a.examId].handout) tags.push(h('span', { class: 'tag flag', text: 'Packet' }));
     if (a.printed) tags.push(h('span', { class: 'tag ok', text: '\u2713 Printed' }));
     if (/^no-?show/i.test(a.status)) tags.push(h('span', { class: 'tag flag', text: 'No-show' }));
     if (a.flags) tags.push(h('span', { class: 'tag flag', text: a.flags }));
@@ -601,12 +613,12 @@
       ['Must finish by', isIn(a) && end >= 0 ? fmtTime(Math.min(end, closeMin)) + (end > closeMin ? ' (center closes)' : '') : ''],
       ['Time left', left != null ? (left >= 0 ? hm(left) : 'Over by ' + hm(-left)) : ''],
       ['Checked out', a.outTime ? a.outTime + ' by ' + a.outBy : ''],
-      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam type', a.type], ['Paper exam', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
+      ['Exam printed', a.printed ? '\u2713 Yes' : ''], ['Exam type', a.type], ['Filed for instructor', a.filing ? (/^picked/i.test(a.filing) ? 'Picked up by instructor' : 'Filed, waiting for instructor pickup') : ''], ['Make-up exam', a.makeup], ['DSPS', a.dsps], ['Accommodations', a.accom], ['Staff notes', a.notes]]));
 
     kids.push(h('h3', { text: 'Exam information from the instructor' }));
     if (x) kids.push(dl([['Exam', [x.exam, x.course, 'Class ' + x.crn].filter(Boolean).join(' | ')], ['Instructor', [x.instructor, x.instructorEmail, x.phone].filter(Boolean).join(' | ')],
       ['Exam length', hm(Number(x.minutes) || 0) + (a.minutes > Number(x.minutes) ? ' (this student: ' + hm(a.minutes) + ')' : '')],
-      ['Modality', x.modality], ['Hand out with the exam', x.handout], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
+      ['Modality', x.modality], ['Hand out with the exam', x.handout ? x.handout + (x.handoutReturn ? ' (collect at check-out and hold for the instructor)' : '') : ''], ['Materials allowed', x.materials], ['LMS', x.lms], ['Allowed websites', x.sites], ['How to start', x.startHow],
       ['Exam password', x.password ? passwordCell(x.password) : ''],
       ['Collect at check-out', x.collect], ['Exam file', x.file ? linked(x.file) : ''], ['Comments', x.comments]]));
     else kids.push(h('p', { class: 'muted', text: 'No exam on file from the instructor. The student typed: ' + [a.exam, a.instructor].filter(Boolean).join(' | ') }));
@@ -630,15 +642,15 @@
     else if (mode === 'out') {
       kids.push(h('h3', { text: 'Check out: who is checking out?' }));
       kids.push(initialsPicker(draft.by, function (i) { draft.by = i; redo(); }));
-      var must = x && x.collect && !/^(none|no|n\/a)$/i.test(x.collect.trim());
-      if (must) kids.push(h('div', { class: 'remind' }, ['Before the student leaves: ' + x.collect, h('br'),
+      var must = collectText(x);
+      if (must) kids.push(h('div', { class: 'remind' }, ['Before the student leaves: ' + must, h('br'),
         h('label', {}, [h('input', { type: 'checkbox', checked: draft.collected ? 'checked' : false, onchange: function (e) { draft.collected = e.target.checked; redo(); } }), ' Collected'])]));
       if (left != null && left < 0) kids.push(h('p', { class: 'out-txt', text: 'Over the allowed time by ' + hm(-left) }));
       kids.push(h('div', { class: 'actions' }, [
         h('button', { type: 'button', class: 'primary', disabled: !draft.by || (must && !draft.collected) || st.busy ? 'disabled' : false, text: 'Check out',
           onclick: function () {
             var v = { outTime: stamp(), outBy: draft.by, status: 'Checked Out' };
-            if (/paper/i.test(a.modality || (x && x.modality) || '')) v.filing = 'Filed';   // paper exams are filed for the instructor
+            if (filesOnOut(a, x)) v.filing = 'Filed';
             act(v);
           } }),
         h('button', { type: 'button', text: 'Back', onclick: function () { redo(null); } })]));
@@ -702,14 +714,14 @@
     if (isOut(a)) return scanSay('warn', a.name + ' is already checked out.', a.outTime ? 'Checked out ' + a.outTime + ' by ' + a.outBy : '');
     if (isIn(a)) {
       if (recent) return scanSay('warn', a.name + ' was just checked in.', 'A second scan checks the student out. Wait a minute if that is what you want.');
-      if (x && x.collect && !/^(none|no|n\/a)$/i.test(x.collect.trim())) {   // staff must confirm what was collected
-        scanSay('warn', a.name + ': collect before check-out.', x.collect);
+      if (collectText(x)) {   // staff must confirm what was collected
+        scanSay('warn', a.name + ': collect before check-out.', collectText(x));
         return openDetail(a.id, 'out', { by: cfg.desk, seat: a.seat, override: false, collected: false, err: '' });
       }
       var left = timeLeft(a), v = { outTime: stamp(), outBy: cfg.desk, status: 'Checked Out' };
-      if (/paper/i.test(a.modality || (x && x.modality) || '')) v.filing = 'Filed';
+      if (filesOnOut(a, x)) v.filing = 'Filed';
       return save(a, v).then(function () {
-        done('out', 'Checked out: ' + a.name, (a.seat ? seatLabel(a.seat) + ' is free. ' : '') + (left != null && left < 0 ? 'Over by ' + hm(-left) + '. ' : '') + (v.filing ? 'Paper exam filed for the instructor.' : ''));
+        done('out', 'Checked out: ' + a.name, (a.seat ? seatLabel(a.seat) + ' is free. ' : '') + (left != null && left < 0 ? 'Over by ' + hm(-left) + '. ' : '') + (v.filing ? 'Filed for the instructor to pick up.' : ''));
       }).catch(fail);
     }
     if (/^no-?show/i.test(a.status)) return scanSay('warn', a.name + ' was marked a no-show.', 'Open the student from the list to undo it, then scan again.');
@@ -721,8 +733,8 @@
       done('in', 'Checked in: ' + a.name + ' \u2192 ' + seatLabel(seat), [x && x.handout ? 'HAND OUT: ' + x.handout : '', a.exam, 'Allowed ' + hm(a.minutes), end >= 0 ? 'Finish by ' + fmtTime(Math.min(end, closeMin)) : '',
         x && x.materials ? 'Materials: ' + x.materials : '', x && x.startHow ? 'Start: ' + x.startHow : '',
         x && x.password ? 'This exam has a password. Open the student to see it.' : '',
-        x && x.collect ? 'Collect at check-out: ' + x.collect : '', x && x.comments && !/^none$/i.test(x.comments.trim()) ? 'Note: ' + x.comments : '',
-        a.printed ? '' : (/paper/i.test(a.modality) ? 'Exam not marked printed.' : '')].filter(Boolean).join(' | '));
+        collectText(x) ? 'Collect at check-out: ' + collectText(x) : '', x && x.comments && !/^none$/i.test(x.comments.trim()) ? 'Note: ' + x.comments : '',
+        a.printed ? '' : (/paper/i.test(a.modality) ? 'Exam not marked printed.' : (x && x.handout ? 'Packet not marked ready.' : ''))].filter(Boolean).join(' | '));
     }).catch(fail);
   }
 
