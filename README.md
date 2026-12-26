@@ -93,3 +93,42 @@ The Jotform widget registration only needs editing when a new setting is added.
 ## Credit
 
 Made by Justin B.
+
+---
+
+# Linked system widgets (new version)
+
+Two more widgets for the linked instructor and student system. SeatStamp above is unchanged.
+
+| File | Who uses it | Live address |
+|---|---|---|
+| `tpc-appointment-widget.html` | Students, inside the Student appointment form | https://theyodacoder.github.io/TPC-Appointment-Widget/tpc-appointment-widget.html |
+| `tpc-checkin-widget.html` | Front desk staff, opened as its own page | https://theyodacoder.github.io/TPC-Appointment-Widget/tpc-checkin-widget.html |
+
+Opened on their own, both run on sample data and connect to nothing.
+
+## Appointment widget
+
+Register it in Jotform as an iFrame Widget with one parameter:
+
+| Setting | What it does |
+|---|---|
+| `backendUrl` | The link script's web app URL. Without it the widget stays on sample data. |
+
+The student types their email and Class Number, sees only the exams their instructor made available, and picks a day and start time with a free seat for the whole exam.
+
+## Front desk check-in screen
+
+Open the live address, enter your own Jotform API key and a PIN, then fill in Settings (staff initials, link script web app URL, staff key). The key is encrypted with the PIN and kept only in that browser.
+
+It handles the day's appointments, QR code check-in and check-out, seat assignment, Staff Assisted bookings, paper exam filing and pickup, the roster by instructor, and instructor sign-in codes.
+
+The link script (`Code.gs`, `QR.gs`, `Portal.html`) lives in Google Apps Script, not in this repo.
+
+### Self check-in kiosk
+
+`tpc-kiosk.html` is a full-screen page for a kiosk at the TPC entrance. Students scan the QR code from their confirmation email, or type their student email, and check themselves in.
+
+- It talks only to the link script, using the kiosk key (Script Property `TPC_KIOSK_KEY`). No Jotform API key or staff key goes on the kiosk.
+- First run: open `tpc-kiosk.html?setup=1` and enter the link script address and the kiosk key.
+- Opened without setup, or with `?demo=1`, it runs on sample data.

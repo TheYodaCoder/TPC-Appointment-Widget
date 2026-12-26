@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPC Appointment Widget</title>
+<!--
+  TPC Appointment Widget (student side). Made by Justin B.
+  Jotform custom iFrame widget. Widget setting:  backendUrl = the link script's web app URL.
+  Opened on its own with no backendUrl (or with ?demo=1) it runs on sample data.
+  To test against the real script outside Jotform:  tpc-appointment-widget.html?api=WEB_APP_URL
+-->
+<script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
+<style>
+  :root { --accent:#9D2235; --accent-dark:#7A1A29; --ink:#1D1B1B; --muted:#5d5a5a; --line:#d8d4d4;
+          --soft:#f6f3f3; --open:#e6f4ea; --open-ink:#14602c; --few:#fff4cc; --few-ink:#7a5600; --full:#eeeaea; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:2px; font:15px/1.45 Arial, Helvetica, sans-serif; color:var(--ink); background:transparent; }
+  h3 { margin:18px 0 8px; font-size:15px; }
+  label { display:block; font-weight:bold; font-size:13px; margin-bottom:4px; }
+  input { width:100%; padding:10px; font:inherit; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  input:focus, button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > div { flex:1 1 180px; }
+  button { font:inherit; cursor:pointer; border-radius:6px; }
+  .primary { margin-top:12px; padding:10px 16px; border:0; background:var(--accent); color:#fff; font-weight:bold; }
+  .primary:hover { background:var(--accent-dark); }
+  .link { border:0; background:none; color:var(--accent-dark); text-decoration:underline; padding:6px 0; }
+  .card { display:block; width:100%; text-align:left; padding:12px; margin:0 0 8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
+  .card[aria-pressed="true"] { border:2px solid var(--accent); background:#FBEFF1; padding:11px; }
+  .card b { display:block; font-size:15px; }
+  .card .status { display:inline-block; float:right; margin:0 0 4px 10px; padding:2px 10px; border-radius:12px; font-size:12px; font-weight:bold; border:1px solid; }
+  .card .status.done { color:#14602c; background:#e6f4ea; border-color:#8cc79d; } .card .status.booked { color:#0b4f8a; background:#e8f2fb; border-color:#9cc3e6; } .card .status.none { color:#5a3c00; background:#fff4cc; border-color:#ecd98f; }
+  .card .opens { font-weight:bold; color:var(--ink, #1D1B1B); }
+  .card.closed { background:var(--full); color:var(--muted); border-style:dashed; }
+  .group { font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:12px 0 6px; }
+  .card span { display:block; color:var(--muted); font-size:13px; }
+  .note { border-left:5px solid var(--accent); background:#FBEFF1; padding:10px 12px; border-radius:6px; margin:10px 0; font-size:14px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .chips, .times { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip, .time { padding:8px 10px; border:1px solid var(--line); background:#fff; color:var(--ink); min-width:92px; }
+  .chip { min-width:128px; }
+  .chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold; }
+  .time.open { background:var(--open); color:var(--open-ink); border-color:#b9dcc3; }
+  .time.few { background:var(--few); color:var(--few-ink); border-color:#ecd98f; }
+  .time.full { background:var(--full); color:#8a8585; border-color:var(--line); cursor:not-allowed; }
+  .time[aria-pressed="true"] { outline:3px solid var(--accent); font-weight:bold; }
+  /* date and time picker, in the layout of Jotform's Appointment field */
+  .appt { display:flex; flex-wrap:wrap; gap:0; border:1px solid var(--line); border-radius:8px; background:#fff; overflow:hidden; }
+  .cal { flex:1 1 300px; padding:14px; min-width:0; }
+  .side { flex:1 1 240px; padding:14px; border-left:1px solid var(--line); min-width:0; display:flex; flex-direction:column; }
+  .datebox { border:1px solid var(--line); border-radius:6px; padding:9px 10px; margin-bottom:10px; background:var(--soft); font-variant-numeric:tabular-nums; }
+  .calhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .calhead b { font-size:15px; }
+  .nav { width:34px; height:34px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:20px; line-height:1; }
+  .nav:disabled { opacity:.35; cursor:not-allowed; }
+  .grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:3px; }
+  .dow { text-align:center; font-size:11px; font-weight:bold; color:var(--muted); padding:4px 0; }
+  .day { aspect-ratio:1 / 1; min-height:34px; border:1px solid transparent; background:none; color:#a9a4a4; font-size:14px; padding:0; }
+  .day:disabled { cursor:not-allowed; }
+  .day.can { color:var(--ink); font-weight:bold; background:var(--soft); border-color:var(--line); }
+  .day.can:hover { border-color:var(--accent); }
+  .day.today { box-shadow:inset 0 -3px 0 var(--muted); }
+  .day[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .dayname { font-weight:bold; font-size:15px; margin-bottom:10px; }
+  .slots { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; max-height:292px; overflow-y:auto; padding:2px 4px 2px 2px; }
+  .slots .time { min-width:0; padding:7px 6px; text-align:center; line-height:1.25; }
+  .slots .time b { display:block; font-size:14px; } .slots .time small { display:block; font-size:11px; }
+  .tz { margin-top:auto; padding-top:10px; font-size:12px; color:var(--muted); }
+  .summary .cancel { float:right; margin:-4px 0 4px 12px; font-size:13px; }
+  @media (max-width:560px) { .side { border-left:0; border-top:1px solid var(--line); } }
+  .legend { display:flex; gap:14px; margin:8px 0; font-size:12px; color:var(--muted); }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1px solid var(--line); }
+  .summary { margin-top:16px; padding:12px; border:2px solid var(--open-ink); border-radius:6px; background:var(--open); }
+  .summary b { display:block; }
+  .demo { background:#fff4cc; color:#7a5600; padding:6px 10px; border-radius:6px; font-size:12px; margin-bottom:10px; }
+  .error { color:#a11020; font-weight:bold; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict';
+
+  var hasJF = typeof JFCustomWidget !== 'undefined';
+  var query = new URLSearchParams(location.search);
+  var state = {
+    backend: query.get('api') || '', demo: query.get('demo') === '1',
+    email: '', crn: '', exams: null, manualDays: [], closes: '5:00 PM',
+    exam: null, date: '', month: '', slots: null, slot: null,
+    loading: '', error: '', prior: '', token: 0
+  };
+
+  /* ---------- small helpers ---------- */
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') el.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function clean(s) { return String(s == null ? '' : s).replace(/[|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function hm(min) {
+    var hh = Math.floor(min / 60), mm = min % 60;
+    return (hh ? hh + ' h' : '') + (hh && mm ? ' ' : '') + (mm || !hh ? mm + ' min' : '') + (hh ? ' (' + min + ')' : '');
+  }
+  function fmtDay(iso) {
+    var p = iso.split('-');
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + p[1] + '/' + p[2] + '/' + p[0];
+  }
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function isoOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function validEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+
+  /* ---------- the answer saved on the form ---------- */
+  function buildValue() {
+    if (!state.exam || !state.date || !state.slot) return '';
+    var x = state.exam;
+    return ['Exam: ' + clean(x.exam), 'Course: ' + clean(x.course), 'Instructor: ' + clean(x.instructor),
+            'Date: ' + state.date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$2/$3/$1'), 'Start: ' + state.slot.t, 'End: ' + state.slot.end, 'Minutes: ' + x.minutes,
+            'CRN: ' + state.crn, 'Email: ' + clean(state.email), 'ExamID: ' + (x.id || 'none')].join(' | ');
+  }
+  function currentValue() { return buildValue() || state.prior; }
+  function push() { if (hasJF) JFCustomWidget.sendData({ value: currentValue() }); }
+  function resize() { if (hasJF) JFCustomWidget.requestFrameResize({ height: document.body.scrollHeight + 12 }); }
+
+  /* ---------- link script calls ---------- */
+  function api(action, params) {
+    if (state.demo || !state.backend) return demoApi(action, params);
+    var qs = new URLSearchParams(Object.assign({ action: action }, params)).toString();
+    return fetch(state.backend + (state.backend.indexOf('?') < 0 ? '?' : '&') + qs)
+      .then(function (r) { return r.json(); });
+  }
+
+  /* Sample data so the widget can be previewed before the link script exists. */
+  function demoApi(action, params) {
+    var days = [], d = new Date();
+    while (days.length < 8) {
+      d.setDate(d.getDate() + 1);
+      if (d.getDay() !== 0 && d.getDay() !== 6) days.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2));
+    }
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        if (action === 'exams') {
+          var found = params.crn === '12345';
+          resolve({ ok: true, manualDays: days, closes: '5:00 PM', exams: !found ? [] : [
+            { id: '900001', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 2', modality: 'Paper', start: days[0], due: days[4], baseMinutes: 90, multiplier: 1.5, minutes: 135, days: days.slice(0, 5), existing: null },
+            { id: '900002', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 4', modality: 'Computer', start: days[0], due: days[7], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: days, existing: { date: days[1], start: '10:00 AM' } },
+            { id: '900003', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 1', modality: 'Paper', start: '2026-01-05', due: '2026-01-09', baseMinutes: 90, multiplier: 1.5, minutes: 135, days: [], existing: null, state: 'past', taken: false },
+            { id: '900004', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 3', modality: 'Paper', start: days[0], due: days[4], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: [], existing: null, state: 'open', taken: true, takenOn: days[0] }
+          ] });
+        } else {
+          var slots = [], minutes = Number(params.minutes);
+          for (var s = 480; s + minutes <= 1020; s += 15) {
+            var hh = Math.floor(s / 60), e = s + minutes, eh = Math.floor(e / 60);
+            var f = function (H, M) { return ((H % 12) || 12) + ':' + ('0' + M).slice(-2) + (H >= 12 ? ' PM' : ' AM'); };
+            slots.push({ t: f(hh, s % 60), end: f(eh, e % 60), level: hh === 10 ? 'full' : (hh === 11 ? 'few' : 'open') });
+          }
+          resolve({ ok: true, slots: slots });
+        }
+      }, 250);
+    });
+  }
+
+  /* ---------- actions ---------- */
+  function findExams() {
+    state.error = '';
+    if (!validEmail(state.email)) { state.error = 'Enter your student email.'; return render(); }
+    if (!/^\d{5}$/.test(state.crn)) { state.error = 'Enter your 5-digit Class Number.'; return render(); }
+    var token = ++state.token;
+    state.loading = 'Looking up your class...'; state.exams = null; resetChoice(); render();
+    api('exams', { crn: state.crn, email: state.email }).then(function (res) {
+      if (token !== state.token) return;
+      state.loading = '';
+      if (!res.ok) { state.error = res.error || 'Could not look up your class.'; return render(); }
+      state.exams = res.exams || []; state.manualDays = res.manualDays || []; state.closes = res.closes || state.closes;
+      render();
+    }).catch(function () {
+      if (token !== state.token) return;
+      state.loading = ''; state.error = 'Could not reach the scheduling service. Check your connection and try again.'; render();
+    });
+  }
+  function resetChoice() { state.exam = null; state.date = ''; state.slots = null; state.slot = null; push(); }
+
+  function chooseExam(x) {
+    state.exam = x; state.date = ''; state.month = ''; state.slots = null; state.slot = null; state.error = ''; push();
+    if (x.days && x.days.length) chooseDate(x.days[0]); else render();   // open on the first day that can be booked
+  }
+
+  function chooseDate(iso) {
+    var token = ++state.token;
+    state.date = iso; state.month = iso.slice(0, 7); state.slot = null; state.slots = null; state.error = ''; state.loading = 'Checking seats...'; push(); render();
+    api('slots', { date: iso, minutes: state.exam.minutes, email: state.email, exam: state.exam.id }).then(function (res) {
+      if (token !== state.token) return;
+      state.loading = '';
+      if (!res.ok) { state.error = res.error || 'Could not load times.'; return render(); }
+      state.slots = res.slots || []; render();
+    }).catch(function () {
+      if (token !== state.token) return;
+      state.loading = ''; state.error = 'Could not load times. Try again.'; render();
+    });
+  }
+  function chooseSlot(s) { state.slot = s; state.prior = ''; push(); render(); }
+
+  /* ---------- screen ---------- */
+  function render() {
+    var app = document.getElementById('app'), kids = [];
+    if (state.demo || !state.backend) kids.push(h('div', { class: 'demo', text: 'Sample data. Use Class Number 12345 to see exams. Add the backendUrl setting to go live.' }));
+
+    if (state.prior && !buildValue()) {
+      kids.push(h('div', { class: 'note' }, [h('b', { text: 'Current appointment: ' }), state.prior.split(' | ').slice(0, 6).join(', '),
+        h('div', { class: 'muted', text: 'Look up your class below only if you need to change it.' })]));
+    }
+
+    /* Step 1: who and which class */
+    var email = h('input', { id: 'email', type: 'email', autocomplete: 'email', value: state.email, placeholder: 'name@student.sdccd.edu',
+      oninput: function (e) { state.email = e.target.value.trim(); } });
+    var crn = h('input', { id: 'crn', type: 'text', inputmode: 'numeric', maxlength: '5', value: state.crn, placeholder: '5 digits',
+      oninput: function (e) { state.crn = e.target.value.replace(/\D/g, ''); e.target.value = state.crn; },
+      onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); findExams(); } } });
+    kids.push(h('div', { class: 'row' }, [
+      h('div', {}, [h('label', { for: 'email', text: 'Student Email' }), email]),
+      h('div', {}, [h('label', { for: 'crn', text: 'Class Number' }), crn])
+    ]));
+    kids.push(h('button', { type: 'button', class: 'primary', text: state.exams ? 'Look up again' : 'Find my exams', onclick: findExams }));
+
+    /* Step 2: the exam */
+    if (state.exams) {
+      if (state.exams.length) {
+        kids.push(h('h3', { text: '1. Choose your exam' }));
+        var groups = [['open', 'Available now'], ['upcoming', 'Coming up'], ['past', 'Past exams (closed)']];
+        groups.forEach(function (grp) {
+          var list = state.exams.filter(function (x) { return (x.state || 'open') === grp[0]; });
+          if (!list.length) return;
+          kids.push(h('div', { class: 'group', text: grp[1] }));
+          list.forEach(function (x) {
+            var extra = x.multiplier > 1 ? ' (includes your extended time)' : '', past = grp[0] === 'past';
+            var lines = [h('b', { text: x.exam + ' - ' + x.course }),
+              h('span', { text: 'Instructor: ' + x.instructor + (x.modality ? ' | ' + x.modality : '') })];
+            var status = x.taken ? ['done', '\u2713 Completed' + (x.takenOn ? ' ' + fmtDay(x.takenOn) : '')] : x.existing ? ['booked', 'Booked: ' + fmtDay(x.existing.date) + ' at ' + x.existing.start] : ['none', 'Not taken'];
+            lines.unshift(h('span', { class: 'status ' + status[0], text: status[1] }));
+            if (past) {
+              lines.push(h('span', { text: 'Testing ended ' + fmtDay(x.due) + '.' }));
+              if (!x.taken) lines.push(h('span', { class: 'opens', text: 'You did not take this exam. Please contact your instructor.' }));
+              return kids.push(h('div', { class: 'card closed' }, lines));
+            }
+            if (x.taken) {   // finished: shown, not bookable again
+              lines.push(h('span', { text: 'You completed this exam. To take it again, please contact your instructor.' }));
+              return kids.push(h('div', { class: 'card closed' }, lines));
+            }
+            lines.push(h('span', { text: 'Your time: ' + hm(x.minutes) + extra + ' | ' + (grp[0] === 'upcoming' ? 'Testing opens ' + fmtDay(x.start) : 'Test') + (x.due ? ' through ' + fmtDay(x.due) : '') }));
+            if (x.opens) lines.push(h('span', { class: 'opens', text: 'Booking opens ' + fmtDay(x.opens) + '. Come back then to pick a time.' }));
+            if (x.existing) lines.push(h('span', { text: 'Picking a new time replaces the one you booked.' }));
+            if (x.opens) return kids.push(h('div', { class: 'card closed' }, lines));   // booking has not opened: shown, not selectable
+            kids.push(h('button', { type: 'button', class: 'card', 'aria-pressed': String(state.exam === x), onclick: function () { chooseExam(x); } }, lines));
+          });
+        });
+        kids.push(h('p', { class: 'muted', text: 'Do not see your exam? Please contact your instructor.' }));
+      } else {
+        kids.push(h('div', { class: 'note' }, [h('b', { text: 'No exams are available to you for this class yet. ' }),
+          'Check your email and Class Number. If they are right, please contact your instructor.']));
+      }
+    }
+
+    /* Step 2: date and time, laid out like Jotform's own Appointment field: calendar on the left, times on the right */
+    if (state.exam) {
+      kids.push(h('h3', { text: '2. Choose a date and time' }));
+      var days = state.exam.days;
+      if (!days.length) kids.push(h('div', { class: 'note', text: state.exam.opens ? 'Booking for this exam opens ' + fmtDay(state.exam.opens) + '. Come back then to pick a time.' : state.exam.state === 'upcoming' ? 'Booking for this exam is not open yet. Check back closer to ' + fmtDay(state.exam.start) + '.' : 'There are no open days left for this exam. Please contact your instructor.' }));
+      else {
+        var ok = {}; days.forEach(function (d) { ok[d] = true; });
+        var first = days[0].slice(0, 7), last = days[days.length - 1].slice(0, 7);
+        var ym = state.month && state.month >= first && state.month <= last ? state.month : (state.date || days[0]).slice(0, 7);
+        var Y = +ym.slice(0, 4), M = +ym.slice(5, 7), lead = new Date(Y, M - 1, 1).getDay(), count = new Date(Y, M, 0).getDate(), todayIso = isoOf(new Date());
+        var step = function (n) { var d = new Date(Y, M - 1 + n, 1); state.month = d.getFullYear() + '-' + pad2(d.getMonth() + 1); render(); };
+        var cells = [], i;
+        ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].forEach(function (w) { cells.push(h('div', { class: 'dow', 'aria-hidden': 'true', text: w })); });
+        for (i = 0; i < lead; i++) cells.push(h('div', { class: 'blank', 'aria-hidden': 'true' }));
+        for (i = 1; i <= count; i++) (function (n) {
+          var iso = ym + '-' + pad2(n), can = !!ok[iso], long = new Date(Y, M - 1, n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+          cells.push(h('button', { type: 'button', class: 'day' + (can ? ' can' : '') + (iso === todayIso ? ' today' : ''), disabled: can ? false : 'disabled', 'data-day': iso,
+            'aria-pressed': can ? String(state.date === iso) : false, 'aria-label': long + (can ? '' : ', not available'), text: String(n), onclick: function () { chooseDate(iso); } }));
+        })(i);
+        var cal = h('div', { class: 'cal' }, [
+          h('div', { class: 'datebox', 'aria-hidden': 'true', text: state.date ? state.date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$2/$3/$1') : 'MM/DD/YYYY' }),
+          h('div', { class: 'calhead' }, [
+            h('button', { type: 'button', class: 'nav', disabled: ym <= first ? 'disabled' : false, 'aria-label': 'Previous month', text: '\u2039', onclick: function () { step(-1); } }),
+            h('b', { id: 'calMonth', 'aria-live': 'polite', text: new Date(Y, M - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) }),
+            h('button', { type: 'button', class: 'nav', disabled: ym >= last ? 'disabled' : false, 'aria-label': 'Next month', text: '\u203A', onclick: function () { step(1); } })]),
+          h('div', { class: 'grid', role: 'group', 'aria-labelledby': 'calMonth' }, cells)]);
+
+        var right = [];
+        if (!state.date) right.push(h('p', { class: 'muted', text: 'Pick a day on the calendar to see its times.' }));
+        else {
+          var pd = state.date.split('-');
+          right.push(h('div', { class: 'dayname', text: new Date(+pd[0], +pd[1] - 1, +pd[2]).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }));
+          if (!state.slots) right.push(h('p', { class: 'muted', text: state.loading || 'Checking seats...' }));
+          else if (!state.slots.some(function (z) { return z.level !== 'full' && z.level !== 'closed'; })) right.push(h('div', { class: 'note', text: 'No seat is free for your full ' + hm(state.exam.minutes) + ' on this day. Please pick another day.' }));
+          else {
+            right.push(h('div', { class: 'slots', role: 'group', 'aria-label': 'Start times' }, state.slots.map(function (z) {
+              var shut = z.level === 'closed', full = z.level === 'full' || shut;
+              return h('button', { type: 'button', class: 'time ' + (shut ? 'full closed' : z.level), disabled: full ? 'disabled' : false, 'data-time': z.t, title: shut ? 'TPC closed: ' + (z.reason || 'no staff') : false,
+                'aria-pressed': String(!!state.slot && state.slot.t === z.t), 'aria-label': z.t + ' to ' + z.end + (shut ? ', TPC closed, ' + (z.reason || 'no staff') : full ? ', full' : z.level === 'few' ? ', few seats left' : ', open'),
+                onclick: function () { chooseSlot(z); } }, [h('b', { text: z.t }), h('small', { text: shut ? 'Closed' : full ? 'Full' : 'to ' + z.end })]);
+            })));
+            right.push(h('div', { class: 'legend' }, [
+              h('span', {}, [h('i', { style: 'background:var(--open)' }), 'Open']),
+              h('span', {}, [h('i', { style: 'background:var(--few)' }), 'Few seats left']),
+              h('span', {}, [h('i', { style: 'background:var(--full)' }), 'Full'])]));
+          }
+        }
+        right.push(h('div', { class: 'tz', text: 'America/Los Angeles (Pacific time)' }));
+        kids.push(h('div', { class: 'appt' }, [cal, h('div', { class: 'side' }, right)]));
+        if (state.date && state.slots && state.slots.length) kids.push(h('p', { class: 'muted', text: 'Each time holds a seat for your full ' + hm(state.exam.minutes) + '. Exams end by ' + state.closes +
+          ', so the latest you can start this exam is ' + state.slots[state.slots.length - 1].t + '.' }));
+        if (state.exam.closed && state.exam.closed.length) kids.push(h('div', { class: 'note' }, [h('b', { text: 'The TPC is closed: ' })].concat(state.exam.closed.map(function (c, n) { return (n ? '; ' : '') + c.when + ' (' + c.reason + ')'; })).concat(['.'])));
+        kids.push(h('p', { class: 'muted', text: 'Greyed-out days are closed or outside your exam\'s testing days. Do not see the day you need? Please contact your instructor.' }));
+      }
+    }
+
+    if (state.loading) kids.push(h('p', { class: 'muted', text: state.loading }));
+    if (state.error) kids.push(h('p', { class: 'error', role: 'alert', text: state.error }));
+
+    if (buildValue()) {
+      kids.push(h('div', { class: 'summary' }, [
+        h('button', { type: 'button', class: 'link cancel', text: 'Cancel selection', onclick: function () { state.slot = null; push(); render(); } }),
+        h('b', { text: '\u2713 Selected time: ' + state.slot.t + ' to ' + state.slot.end + ', ' + fmtDay(state.date) }),
+        state.exam.exam + (state.exam.course ? ' - ' + state.exam.course : '') + ' (' + hm(state.exam.minutes) + ')',
+        state.exam.existing ? h('div', { class: 'muted', text: 'This replaces your earlier appointment for this exam. You will get an email.' }) : null
+      ]));
+    }
+
+    var active = document.activeElement && document.activeElement.id;
+    app.replaceChildren.apply(app, kids);
+    if (active && document.getElementById(active)) document.getElementById(active).focus();
+    resize();
+  }
+
+  /* ---------- Jotform hookup ---------- */
+  if (hasJF) {
+    JFCustomWidget.subscribe('ready', function (data) {
+      var url = '';
+      try { url = JFCustomWidget.getWidgetSetting('backendUrl') || ''; } catch (e) { /* no setting */ }
+      if (url && /^https:\/\//.test(url)) state.backend = url.trim();
+      if (data && data.value) state.prior = String(data.value);
+      render();
+      JFCustomWidget.subscribe('submit', function () {
+        var value = currentValue();
+        JFCustomWidget.sendSubmit({ valid: Boolean(value), value: value });
+      });
+    });
+  }
+  window.addEventListener('resize', resize);
+  render();
+})();
+</script>
+</body>
+</html>
