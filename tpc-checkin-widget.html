@@ -1404,6 +1404,24 @@
       kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
       kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
       kids.push(f('rOpens', 'Booking for an exam opens this many days before its first testing day (0 = as soon as the instructor adds it). Instructors can choose differently per exam.', r.BOOK_OPENS_DAYS == null ? 0 : r.BOOK_OPENS_DAYS, 'number', function (v) { r.BOOK_OPENS_DAYS = v; }));
+      /* testing: send every email to one address, and load or remove a made-up class */
+      kids.push(h('h3', { style: 'margin:18px 0 4px', text: 'Test mode' }));
+      kids.push(h('p', { class: 'muted', style: 'margin:0 0 6px', text: 'While an address is here, every email the system sends (confirmations, instructor notices, sign-in links) goes to it instead of the real person. The subject shows who it was meant for. Empty the box and save to go live.' }));
+      kids.push(f('rTest', 'Send every email to (leave empty when live)', r.TEST_EMAIL || '', 'text', function (v) { r.TEST_EMAIL = v.trim(); }));
+      if (R.rules && R.rules.TEST_EMAIL) {
+        var sample = function (todo) {
+          R.busy = true; R.msg = ''; render();
+          rulesCall({ action: 'sample', todo: todo }).then(function (j) {
+            R.busy = false;
+            R.msg = !j.ok ? (j.error || 'That did not work.') : todo === 'remove' ? 'Sample class removed (' + j.removed + ' rows deleted).'
+              : 'Sample class loaded. Class Number ' + j.crn + ', instructor ' + j.instructor + '. Students: ' + j.students.join(', ') + '. Book as any of them; their emails come to the test address.';
+            render();
+          }).catch(function () { R.busy = false; R.msg = 'Could not reach the link script.'; render(); });
+        };
+        kids.push(h('div', { class: 'actions', style: 'margin-top:6px' }, [
+          h('button', { type: 'button', disabled: R.busy ? 'disabled' : false, text: 'Load the sample class (99999)', onclick: function () { sample('load'); } }),
+          h('button', { type: 'button', disabled: R.busy ? 'disabled' : false, text: 'Remove the sample class', onclick: function () { sample('remove'); } })]));
+      } else kids.push(h('p', { class: 'muted', text: 'Save a test address to get the "Load the sample class" button.' }));
       /* holidays, breaks and times with no staff: one row each */
       r.CLOSURES = r.CLOSURES || [];
       (r.CLOSED_DATES || []).forEach(function (dd) { r.CLOSURES.push({ from: dd, to: dd, start: '', end: '', reason: 'Closed' }); });   // older "closed dates" become rows
