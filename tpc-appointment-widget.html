@@ -29,6 +29,8 @@
   .card { display:block; width:100%; text-align:left; padding:12px; margin:0 0 8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
   .card[aria-pressed="true"] { border:2px solid var(--accent); background:#FBEFF1; padding:11px; }
   .card b { display:block; font-size:15px; }
+  .card .status { display:inline-block; float:right; margin:0 0 4px 10px; padding:2px 10px; border-radius:12px; font-size:12px; font-weight:bold; border:1px solid; }
+  .card .status.done { color:#14602c; background:#e6f4ea; border-color:#8cc79d; } .card .status.booked { color:#0b4f8a; background:#e8f2fb; border-color:#9cc3e6; } .card .status.none { color:#5a3c00; background:#fff4cc; border-color:#ecd98f; }
   .card .opens { font-weight:bold; color:var(--ink, #1D1B1B); }
   .card.closed { background:var(--full); color:var(--muted); border-style:dashed; }
   .group { font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:12px 0 6px; }
@@ -148,7 +150,8 @@
           resolve({ ok: true, manualDays: days, closes: '5:00 PM', exams: !found ? [] : [
             { id: '900001', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 2', modality: 'Paper', start: days[0], due: days[4], baseMinutes: 90, multiplier: 1.5, minutes: 135, days: days.slice(0, 5), existing: null },
             { id: '900002', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 4', modality: 'Computer', start: days[0], due: days[7], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: days, existing: { date: days[1], start: '10:00 AM' } },
-            { id: '900003', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 1', modality: 'Paper', start: '2026-01-05', due: '2026-01-09', baseMinutes: 90, multiplier: 1.5, minutes: 135, days: [], existing: null, state: 'past', taken: false }
+            { id: '900003', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Midterm 1', modality: 'Paper', start: '2026-01-05', due: '2026-01-09', baseMinutes: 90, multiplier: 1.5, minutes: 135, days: [], existing: null, state: 'past', taken: false },
+            { id: '900004', course: 'MATH 96', instructor: 'Dana Lee', exam: 'Quiz 3', modality: 'Paper', start: days[0], due: days[4], baseMinutes: 30, multiplier: 1.5, minutes: 45, days: [], existing: null, state: 'open', taken: true, takenOn: days[0] }
           ] });
         } else {
           var slots = [], minutes = Number(params.minutes);
@@ -238,14 +241,20 @@
             var extra = x.multiplier > 1 ? ' (includes your extended time)' : '', past = grp[0] === 'past';
             var lines = [h('b', { text: x.exam + ' - ' + x.course }),
               h('span', { text: 'Instructor: ' + x.instructor + (x.modality ? ' | ' + x.modality : '') })];
+            var status = x.taken ? ['done', '\u2713 Completed' + (x.takenOn ? ' ' + fmtDay(x.takenOn) : '')] : x.existing ? ['booked', 'Booked: ' + fmtDay(x.existing.date) + ' at ' + x.existing.start] : ['none', 'Not taken'];
+            lines.unshift(h('span', { class: 'status ' + status[0], text: status[1] }));
             if (past) {
-              lines.push(h('span', { text: (x.taken ? 'You completed this exam. ' : '') + 'Testing ended ' + fmtDay(x.due) + '.' + (x.taken ? '' : ' To take it, please contact your instructor.') }));
+              lines.push(h('span', { text: 'Testing ended ' + fmtDay(x.due) + '.' }));
+              if (!x.taken) lines.push(h('span', { class: 'opens', text: 'You did not take this exam. Please contact your instructor.' }));
+              return kids.push(h('div', { class: 'card closed' }, lines));
+            }
+            if (x.taken) {   // finished: shown, not bookable again
+              lines.push(h('span', { text: 'You completed this exam. To take it again, please contact your instructor.' }));
               return kids.push(h('div', { class: 'card closed' }, lines));
             }
             lines.push(h('span', { text: 'Your time: ' + hm(x.minutes) + extra + ' | ' + (grp[0] === 'upcoming' ? 'Testing opens ' + fmtDay(x.start) : 'Test') + (x.due ? ' through ' + fmtDay(x.due) : '') }));
             if (x.opens) lines.push(h('span', { class: 'opens', text: 'Booking opens ' + fmtDay(x.opens) + '. Come back then to pick a time.' }));
-            if (x.taken) lines.push(h('span', { text: 'You already completed this exam.' }));
-            if (x.existing) lines.push(h('span', { text: 'You already booked ' + fmtDay(x.existing.date) + ' at ' + x.existing.start + '. A new time replaces it.' }));
+            if (x.existing) lines.push(h('span', { text: 'Picking a new time replaces the one you booked.' }));
             if (x.opens) return kids.push(h('div', { class: 'card closed' }, lines));   // booking has not opened: shown, not selectable
             kids.push(h('button', { type: 'button', class: 'card', 'aria-pressed': String(state.exam === x), onclick: function () { chooseExam(x); } }, lines));
           });
