@@ -44,6 +44,8 @@
   /* one card per appointment: the row opens the student, the small pill on the right checks in or out */
   .rowwrap { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding-right:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
   .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0 12px; } .cols select { width:100%; }
+  .closure { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:flex-end; padding:10px; margin:0 0 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
+  .closure .field { flex:1 1 130px; } .closure .field input { width:100%; } .closure .allday { display:flex; gap:6px; align-items:center; font-weight:normal; padding-bottom:10px; }
   .rowwrap:hover { border-color:var(--muted); }
   .rowwrap .row { margin-bottom:0; flex:1 1 auto; min-width:0; border:0; background:none; border-radius:8px; }
   .rowgo { flex:0 0 auto; display:inline-flex; align-items:center; gap:7px; padding:6px 14px; border-radius:999px; font-size:14px; font-weight:bold; white-space:nowrap; background:var(--panel); }
@@ -1402,11 +1404,30 @@
       kids.push(f('rNotice', 'Days of notice students must give (0 = same day)', r.NOTICE_DAYS, 'number', function (v) { r.NOTICE_DAYS = v; }));
       kids.push(f('rAhead', 'How many days ahead students can book', r.DAYS_AHEAD, 'number', function (v) { r.DAYS_AHEAD = v; }));
       kids.push(f('rOpens', 'Booking for an exam opens this many days before its first testing day (0 = as soon as the instructor adds it). Instructors can choose differently per exam.', r.BOOK_OPENS_DAYS == null ? 0 : r.BOOK_OPENS_DAYS, 'number', function (v) { r.BOOK_OPENS_DAYS = v; }));
-      kids.push(h('div', { class: 'field' }, [h('label', { for: 'rDates', text: 'Closed dates, one per line (holidays, spring break), as MM/DD/YYYY' }),
-        h('textarea', { id: 'rDates', style: 'width:100%;max-width:460px;min-height:90px', oninput: function (e) { r.CLOSED_DATES = e.target.value.split(/[\s,]+/).filter(Boolean).map(toIso); } }, [(r.CLOSED_DATES || []).map(usDate).join('\n')])]));
+      /* holidays, breaks and times with no staff: one row each */
+      r.CLOSURES = r.CLOSURES || [];
+      (r.CLOSED_DATES || []).forEach(function (dd) { r.CLOSURES.push({ from: dd, to: dd, start: '', end: '', reason: 'Closed' }); });   // older "closed dates" become rows
+      r.CLOSED_DATES = [];
+      kids.push(h('h3', { style: 'margin:18px 0 4px', text: 'Holidays and times with no staff' }));
+      kids.push(h('p', { class: 'muted', style: 'margin:0 0 8px', text: 'Nobody can book these: students, instructors or the kiosk. Tick "All day" for a holiday or a break. Untick it and give times when only part of a day has no staff; an exam cannot run into those hours.' }));
+      if (!r.CLOSURES.length) kids.push(h('p', { class: 'muted', text: 'No holidays or closures are set.' }));
+      r.CLOSURES.forEach(function (c, i) {
+        var allDay = !c.start && !c.end && !c.timed, fld = function (id, label, type, val, on, extra) {
+          return h('div', { class: 'field', style: 'margin:0' }, [h('label', { for: id + i, text: label }), h('input', Object.assign({ id: id + i, type: type, value: val || '', oninput: function (e) { on(e.target.value); }, onchange: function (e) { on(e.target.value); } }, extra || {}))]); };
+        kids.push(h('div', { class: 'closure', role: 'group', 'aria-label': 'Closure ' + (i + 1) }, [
+          fld('cFrom', 'First day', 'date', c.from, function (v) { c.from = v; if (!c.to || c.to < v) c.to = v; }),
+          fld('cTo', 'Last day', 'date', c.to || c.from, function (v) { c.to = v; }),
+          h('label', { class: 'allday' }, [h('input', { type: 'checkbox', id: 'cAll' + i, checked: allDay ? 'checked' : false, onchange: function (e) { if (e.target.checked) { c.start = ''; c.end = ''; c.timed = false; } else { c.timed = true; c.start = c.start || '12:00'; c.end = c.end || '13:00'; } render(); } }), 'All day']),
+          allDay ? null : fld('cStart', 'No staff from', 'time', c.start, function (v) { c.start = v; }),
+          allDay ? null : fld('cEnd', 'Until', 'time', c.end, function (v) { c.end = v; }),
+          fld('cWhy', 'Reason students see', 'text', c.reason, function (v) { c.reason = v; }, { maxlength: '60', placeholder: 'Presidents\' Day' }),
+          h('button', { type: 'button', 'aria-label': 'Remove closure ' + (i + 1), text: 'Remove', onclick: function () { r.CLOSURES.splice(i, 1); render(); } })]));
+      });
+      kids.push(h('div', { class: 'actions', style: 'margin-top:6px' }, [h('button', { type: 'button', text: '+ Add a holiday or closure', onclick: function () { r.CLOSURES.push({ from: todayIso(), to: todayIso(), start: '', end: '', reason: '' }); render(); } })]));
       kids.push(h('div', { class: 'actions' }, [h('button', { type: 'button', class: 'primary', disabled: R.busy ? 'disabled' : false, text: R.busy ? 'Saving...' : 'Save booking rules', onclick: function () {
         R.busy = true; R.msg = ''; render();
-        rulesCall({ save: JSON.stringify(r) }).then(function (j) {
+        var clean = Object.assign({}, r, { CLOSURES: (r.CLOSURES || []).map(function (c) { return { from: c.from, to: c.to || c.from, start: c.start || '', end: c.end || '', reason: c.reason || '' }; }) });
+        fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + 'action=rules', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: cfg.staffKey, save: clean }) }).then(function (x) { return x.json(); }).then(function (j) {
           R.busy = false;
           if (j.ok) { R.rules = j.rules; R.msg = 'Booking rules saved. They apply to new bookings right away.'; cfg.closes = j.rules.CLOSE; lsSet(LS_CFG, JSON.stringify(cfg)); }
           else R.msg = j.error || 'Not saved.';

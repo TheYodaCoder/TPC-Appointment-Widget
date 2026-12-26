@@ -299,13 +299,13 @@
           var pd = state.date.split('-');
           right.push(h('div', { class: 'dayname', text: new Date(+pd[0], +pd[1] - 1, +pd[2]).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }));
           if (!state.slots) right.push(h('p', { class: 'muted', text: state.loading || 'Checking seats...' }));
-          else if (!state.slots.some(function (z) { return z.level !== 'full'; })) right.push(h('div', { class: 'note', text: 'No seat is free for your full ' + hm(state.exam.minutes) + ' on this day. Please pick another day.' }));
+          else if (!state.slots.some(function (z) { return z.level !== 'full' && z.level !== 'closed'; })) right.push(h('div', { class: 'note', text: 'No seat is free for your full ' + hm(state.exam.minutes) + ' on this day. Please pick another day.' }));
           else {
             right.push(h('div', { class: 'slots', role: 'group', 'aria-label': 'Start times' }, state.slots.map(function (z) {
-              var full = z.level === 'full';
-              return h('button', { type: 'button', class: 'time ' + z.level, disabled: full ? 'disabled' : false, 'data-time': z.t,
-                'aria-pressed': String(!!state.slot && state.slot.t === z.t), 'aria-label': z.t + ' to ' + z.end + (full ? ', full' : z.level === 'few' ? ', few seats left' : ', open'),
-                onclick: function () { chooseSlot(z); } }, [h('b', { text: z.t }), h('small', { text: full ? 'Full' : 'to ' + z.end })]);
+              var shut = z.level === 'closed', full = z.level === 'full' || shut;
+              return h('button', { type: 'button', class: 'time ' + (shut ? 'full closed' : z.level), disabled: full ? 'disabled' : false, 'data-time': z.t, title: shut ? 'TPC closed: ' + (z.reason || 'no staff') : false,
+                'aria-pressed': String(!!state.slot && state.slot.t === z.t), 'aria-label': z.t + ' to ' + z.end + (shut ? ', TPC closed, ' + (z.reason || 'no staff') : full ? ', full' : z.level === 'few' ? ', few seats left' : ', open'),
+                onclick: function () { chooseSlot(z); } }, [h('b', { text: z.t }), h('small', { text: shut ? 'Closed' : full ? 'Full' : 'to ' + z.end })]);
             })));
             right.push(h('div', { class: 'legend' }, [
               h('span', {}, [h('i', { style: 'background:var(--open)' }), 'Open']),
@@ -317,6 +317,7 @@
         kids.push(h('div', { class: 'appt' }, [cal, h('div', { class: 'side' }, right)]));
         if (state.date && state.slots && state.slots.length) kids.push(h('p', { class: 'muted', text: 'Each time holds a seat for your full ' + hm(state.exam.minutes) + '. Exams end by ' + state.closes +
           ', so the latest you can start this exam is ' + state.slots[state.slots.length - 1].t + '.' }));
+        if (state.exam.closed && state.exam.closed.length) kids.push(h('div', { class: 'note' }, [h('b', { text: 'The TPC is closed: ' })].concat(state.exam.closed.map(function (c, n) { return (n ? '; ' : '') + c.when + ' (' + c.reason + ')'; })).concat(['.'])));
         kids.push(h('p', { class: 'muted', text: 'Greyed-out days are closed or outside your exam\'s testing days. Do not see the day you need? Please contact your instructor.' }));
       }
     }
