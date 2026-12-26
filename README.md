@@ -124,3 +124,11 @@ Open the live address, enter your own Jotform API key and a PIN, then fill in Se
 It handles the day's appointments, QR code check-in and check-out, seat assignment, Staff Assisted bookings, paper exam filing and pickup, the roster by instructor, and instructor sign-in codes.
 
 The link script (`Code.gs`, `QR.gs`, `Portal.html`) lives in Google Apps Script, not in this repo.
+
+### Self check-in kiosk
+
+`tpc-kiosk.html` is a full-screen page for a kiosk at the TPC entrance. Students scan the QR code from their confirmation email, or type their student email, and check themselves in.
+
+- It talks only to the link script, using the kiosk key (Script Property `TPC_KIOSK_KEY`). No Jotform API key or staff key goes on the kiosk.
+- First run: open `tpc-kiosk.html?setup=1` and enter the link script address and the kiosk key.
+- Opened without setup, or with `?demo=1`, it runs on sample data.

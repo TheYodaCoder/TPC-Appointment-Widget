@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPC Self Check-In</title>
+<!--
+  TPC self check-in kiosk. Students scan the QR code from their confirmation email, or type their student email,
+  and check themselves in. It talks only to the link script, with the kiosk key (Script Property TPC_KIOSK_KEY).
+  No Jotform API key and no staff key is ever on this page. The kiosk can only look up today's appointments and check a student in.
+  First run: open  tpc-kiosk.html?setup=1  and enter the link script address and the kiosk key.
+  Opened with no setup (or with ?demo=1) it runs on sample data.
+-->
+<style>
+  :root { --accent:#9D2235; --accent-dark:#7A1A29; --ink:#1D1B1B; --muted:#565252; --line:#d8d4d4; --bg:#f4f1f1; --ok:#14602c; --ok-bg:#e6f4ea; --warn-bg:#fff4cc; --warn:#5a3c00; --bad:#a11020; --bad-bg:#fde7e5; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:20px/1.45 Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); display:flex; flex-direction:column; }
+  header { background:var(--accent); color:#fff; padding:18px 24px; text-align:center; }
+  header h1 { margin:0; font-size:30px; } header div { font-size:17px; opacity:.95; }
+  main { flex:1; width:100%; max-width:760px; margin:0 auto; padding:24px 18px 30px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:26px; box-shadow:0 2px 6px rgba(0,0,0,.06); }
+  h2 { font-size:28px; margin:0 0 8px; } p { margin:8px 0; }
+  .muted { color:var(--muted); font-size:17px; }
+  label { display:block; font-weight:bold; margin:18px 0 6px; }
+  input[type="text"], input[type="password"], input[type="url"] { width:100%; padding:16px; font:inherit; font-size:22px; border:2px solid #8f8a8a; border-radius:10px; background:#fff; color:var(--ink); }
+  input:focus, button:focus-visible { outline:4px solid #1a5fb4; outline-offset:2px; }
+  button { font:inherit; cursor:pointer; border-radius:10px; padding:14px 22px; border:2px solid #8f8a8a; background:#fff; color:var(--ink); min-height:56px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold; font-size:22px; }
+  button.primary:hover:not(:disabled) { background:var(--accent-dark); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:18px; }
+  .actions .primary { flex:1 1 240px; }
+  .appt { display:flex; flex-wrap:wrap; gap:12px; align-items:center; border:2px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:14px; }
+  .appt .what { flex:1 1 260px; } .appt b { display:block; font-size:22px; }
+  .msg { border-radius:12px; padding:16px 18px; margin-top:16px; font-weight:bold; border:2px solid; }
+  .msg.bad { color:var(--bad); background:var(--bad-bg); border-color:#e59aa1; } .msg.warn { color:var(--warn); background:var(--warn-bg); border-color:#ecd98f; }
+  .done { text-align:center; }
+  .done .tick { width:96px; height:96px; border-radius:50%; background:var(--ok); color:#fff; font-size:60px; line-height:96px; margin:0 auto 12px; }
+  .done h2 { font-size:34px; color:var(--ok); }
+  .seat { margin:18px auto; padding:18px; border-radius:14px; background:var(--ok-bg); border:2px solid #8cc79d; max-width:460px; }
+  .seat span { display:block; font-size:17px; color:var(--muted); } .seat b { display:block; font-size:44px; line-height:1.15; }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; text-align:left; margin-top:8px; }
+  .facts div { border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .facts span { display:block; font-size:14px; font-weight:bold; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); } .facts b { font-size:22px; overflow-wrap:anywhere; }
+  .staff { text-align:left; margin:16px 0 0; padding:14px 18px 14px 40px; border-radius:12px; background:var(--warn-bg); border:2px solid #ecd98f; color:var(--warn); font-weight:bold; }
+  .staff li { margin:4px 0; }
+  video { width:100%; max-height:46vh; background:#000; border-radius:12px; margin-top:14px; }
+  footer { text-align:center; padding:10px; font-size:14px; color:var(--muted); }
+  .demo { background:var(--warn-bg); color:var(--warn); padding:8px 12px; border-radius:8px; font-size:16px; margin-bottom:14px; text-align:center; }
+</style>
+</head>
+<body>
+<header><h1>Test Proctoring Center</h1><div>Self check-in</div></header>
+<main id="app" aria-live="polite"></main>
+<footer>If you need help, please ask the staff at the front desk.</footer>
+<script>
+(function () {
+  'use strict';
+  var query = new URLSearchParams(location.search), LS = 'tpcKiosk.cfg';
+  var cfg = { backend: '', key: '' };
+  try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { /* first run */ }
+  var st = { view: query.get('setup') === '1' ? 'setup' : 'home', demo: query.get('demo') === '1' || !cfg.backend || !cfg.key,
+             q: '', list: null, msg: '', kind: '', busy: false, done: null, left: 0, scanned: false };
+  var RESET_SECONDS = 20, timer = null, cam = { stream: null, timer: null, last: '', lastAt: 0 };
+  var app = document.getElementById('app');
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') el.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return el;
+  }
+
+  /* ---------- link script ---------- */
+  function api(params) {
+    if (st.demo) return demoApi(params);
+    return fetch(cfg.backend + (cfg.backend.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(Object.assign({ action: 'kiosk', key: cfg.key }, params)).toString())
+      .then(function (r) { return r.json(); });
+  }
+  /* Sample data so the kiosk can be previewed before it is set up. Any email works; "early@" shows the too-early message. */
+  var demoIn = {};
+  function demoApi(p) {
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        var q = String(p.q || '').toLowerCase();
+        if (!/^tpc-appt:\d+$/.test(q) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)) return resolve({ ok: false, error: 'Scan the QR code from your confirmation email, or type your student email.' });
+        if (/^nobody@/.test(q)) return resolve({ ok: true, list: [], message: 'No appointment was found today for that email. Please see staff.' });
+        var early = /^early@/.test(q), list = [{ id: '1', name: 'Ana L.', exam: 'Unit 3 Test', start: '10:00 AM', state: demoIn['1' + q] ? 'in' : early ? 'early' : 'ready', seat: demoIn['1' + q] ? '3T' : '', opens: early ? '1:30 PM' : '' }];
+        if (!p.checkin) return resolve({ ok: true, list: list });
+        if (list[0].state !== 'ready') return resolve({ ok: false, error: early ? 'It is too early to check in. Check-in opens at 1:30 PM.' : 'You are already checked in at Table 3.' });
+        demoIn['1' + q] = true;
+        resolve({ ok: true, done: true, name: 'Ana L.', exam: 'Unit 3 Test', minutes: 75, length: '1 hour 15 minutes (75)', finishBy: '11:15 AM', materials: 'Calculator, one page of notes',
+                  seat: '3T', seatLabel: 'Table 3', staff: ['Pick up your exam from staff.'] });
+      }, 300);
+    });
+  }
+
+  /* ---------- actions ---------- */
+  function home(msg, kind) {
+    stopCamera(); if (timer) clearInterval(timer); timer = null;
+    st.view = 'home'; st.q = ''; st.list = null; st.done = null; st.busy = false; st.msg = msg || ''; st.kind = kind || ''; st.scanned = false; st.listAt = 0; render();
+  }
+  function fail(text) { st.busy = false; st.list = null; st.msg = text; st.kind = 'bad'; if (st.view === 'camera') { stopCamera(); st.view = 'home'; } render(); }
+  /** Look up today's appointments for a scanned code or a typed email. A scan with one ready appointment checks in right away. */
+  function find(text, scanned) {
+    text = String(text || '').trim();
+    if (!text || st.busy) return;
+    st.q = text; st.scanned = !!scanned; st.busy = true; st.msg = ''; st.list = null; render();
+    api({ q: text }).then(function (res) {
+      st.busy = false;
+      if (!res.ok) return fail(res.error || 'Something went wrong. Please see staff.');
+      if (!res.list.length) return fail(res.message || 'No appointment was found for today. Please see staff.');
+      var ready = res.list.filter(function (a) { return a.state === 'ready'; });
+      if (scanned && res.list.length === 1 && ready.length === 1) return checkIn(ready[0].id);
+      stopCamera(); st.view = 'home'; st.list = res.list; st.listAt = Date.now(); render();
+    }).catch(function () { fail('The kiosk could not reach the scheduling service. Please see staff.'); });
+  }
+  function checkIn(id) {
+    if (st.busy) return;
+    st.busy = true; st.msg = ''; render();
+    api({ q: st.q, checkin: id }).then(function (res) {
+      st.busy = false;
+      if (!res.ok) return fail(res.error || 'You could not be checked in here. Please see staff.');
+      stopCamera(); st.view = 'done'; st.done = res; st.left = RESET_SECONDS; render();
+      timer = setInterval(function () { st.left--; if (st.left <= 0) home(); else { var el = document.getElementById('left'); if (el) el.textContent = String(st.left); } }, 1000);
+    }).catch(function () { fail('The kiosk could not reach the scheduling service. Please see staff.'); });
+  }
+
+  /* camera scanning: the browser's own detector when it has one, otherwise the jsQR library */
+  function stopCamera() { if (cam.timer) clearInterval(cam.timer); cam.timer = null; if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); }); cam.stream = null; }
+  function startCamera(video, note) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note.textContent = 'This kiosk cannot use its camera. Type your student email instead.'; return; }
+    var got = function (text) {
+      if (!text || (text === cam.last && Date.now() - cam.lastAt < 4000)) return;
+      cam.last = text; cam.lastAt = Date.now(); find(text, true);
+    };
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).then(function (stream) {
+      cam.stream = stream; video.srcObject = stream; note.textContent = 'Hold the QR code from your email up to the camera.';
+      if ('BarcodeDetector' in window) {
+        var det = new BarcodeDetector({ formats: ['qr_code'] });
+        cam.timer = setInterval(function () { det.detect(video).then(function (r) { if (r[0]) got(r[0].rawValue); }).catch(function () {}); }, 300);
+        return;
+      }
+      var lib = document.createElement('script'), canvas = document.createElement('canvas');
+      lib.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      lib.onerror = function () { note.textContent = 'The camera reader could not load. Type your student email instead.'; };
+      lib.onload = function () {
+        cam.timer = setInterval(function () {
+          if (!video.videoWidth) return;
+          canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+          var ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(video, 0, 0);
+          var res = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+          if (res) got(res.data);
+        }, 300);
+      };
+      document.head.appendChild(lib);
+    }).catch(function () { note.textContent = 'Camera access was not allowed. Type your student email instead.'; });
+  }
+
+  /* ---------- screens ---------- */
+  function render() {
+    var kids = [];
+    if (st.demo && st.view !== 'setup') kids.push(h('div', { class: 'demo', text: 'Sample data. Nothing is saved. Staff: open this page with ?setup=1 to connect the kiosk.' }));
+
+    if (st.view === 'setup') {
+      kids.push(h('div', { class: 'card' }, [
+        h('h2', { text: 'Kiosk setup (staff)' }),
+        h('p', { class: 'muted', text: 'Enter these once on this kiosk. The kiosk key only lets this screen look up today\'s appointments and check students in. Do not use the staff key here.' }),
+        h('label', { for: 'sBack', text: 'Link script address (ends in /exec)' }), h('input', { id: 'sBack', type: 'url', value: cfg.backend, autocomplete: 'off' }),
+        h('label', { for: 'sKey', text: 'Kiosk key' }), h('input', { id: 'sKey', type: 'password', value: cfg.key, autocomplete: 'off' }),
+        st.msg ? h('div', { class: 'msg bad', role: 'alert', text: st.msg }) : null,
+        h('div', { class: 'actions' }, [
+          h('button', { type: 'button', class: 'primary', text: 'Save and start the kiosk', onclick: function () {
+            var back = document.getElementById('sBack').value.trim(), key = document.getElementById('sKey').value.trim();
+            if (!/^https:\/\/.+/.test(back) || !key) { st.msg = 'Enter the link script address (starting with https://) and the kiosk key.'; return render(); }
+            cfg = { backend: back, key: key };
+            try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) { /* private mode: works until the page is closed */ }
+            st.demo = false; history.replaceState(null, '', location.pathname); home();
+          } }),
+          h('button', { type: 'button', text: 'Cancel', onclick: function () { history.replaceState(null, '', location.pathname); home(); } })])]));
+    }
+
+    else if (st.view === 'done') {
+      var d = st.done;
+      kids.push(h('div', { class: 'card done' }, [
+        h('div', { class: 'tick', 'aria-hidden': 'true', text: '\u2713' }),
+        h('h2', { text: 'You are checked in, ' + d.name.split(' ')[0] + '.' }),
+        h('p', { text: d.exam }),
+        d.seatLabel ? h('div', { class: 'seat' }, [h('span', { text: 'Your seat' }), h('b', { text: d.seatLabel })]) : null,
+        h('div', { class: 'facts' }, [
+          d.length ? h('div', {}, [h('span', { text: 'Length of exam' }), h('b', { text: d.length })]) : null,
+          d.finishBy ? h('div', {}, [h('span', { text: 'Finish by' }), h('b', { text: d.finishBy })]) : null,
+          d.materials ? h('div', {}, [h('span', { text: 'Materials allowed' }), h('b', { text: d.materials })]) : null]),
+        d.staff && d.staff.length ? h('ul', { class: 'staff' }, d.staff.map(function (t) { return h('li', { text: t }); })) : null,
+        h('p', { class: 'muted', text: 'When you finish, tell the staff at the front desk so they can check you out.' }),
+        h('div', { class: 'actions', style: 'justify-content:center' }, [h('button', { type: 'button', class: 'primary', id: 'doneBtn', text: 'Done', onclick: function () { home(); } })]),
+        h('p', { class: 'muted' }, ['This screen clears in ', h('span', { id: 'left', text: String(st.left) }), ' seconds.'])]));
+    }
+
+    else if (st.view === 'camera') {
+      var video = h('video', { autoplay: 'autoplay', playsinline: 'playsinline', muted: 'muted' }), note = h('p', { class: 'muted', text: 'Starting the camera...' });
+      kids.push(h('div', { class: 'card' }, [h('h2', { text: 'Scan your QR code' }), video, note,
+        h('div', { class: 'actions' }, [h('button', { type: 'button', text: 'Type my email instead', onclick: function () { home(); } })])]));
+      setTimeout(function () { if (st.view === 'camera' && !cam.stream) startCamera(video, note); }, 0);
+    }
+
+    else {
+      var card = [h('h2', { text: 'Check in for your exam' }),
+        h('p', { text: 'Scan the QR code from your confirmation email, or type your student email.' }),
+        h('label', { for: 'q', text: 'Student email or QR code' }),
+        h('input', { id: 'q', type: 'text', value: st.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'email',
+          oninput: function (e) { st.q = e.target.value; },
+          onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); find(e.target.value, /^TPC-APPT:/i.test(e.target.value.trim())); } } }),
+        h('div', { class: 'actions' }, [
+          h('button', { type: 'button', class: 'primary', disabled: st.busy ? 'disabled' : false, text: st.busy ? 'Looking...' : 'Find my appointment', onclick: function () { find(document.getElementById('q').value, false); } }),
+          h('button', { type: 'button', disabled: st.busy ? 'disabled' : false, text: 'Scan with the camera', onclick: function () { st.msg = ''; st.list = null; st.view = 'camera'; render(); } })])];
+      if (st.msg) card.push(h('div', { class: 'msg ' + (st.kind || 'bad'), role: 'alert', text: st.msg }));
+      if (st.list) {
+        card.push(h('p', { style: 'margin-top:20px;font-weight:bold', text: st.list.length === 1 ? 'Your appointment today:' : 'Your appointments today:' }));
+        st.list.forEach(function (a) {
+          var right = a.state === 'ready' ? h('button', { type: 'button', class: 'primary', disabled: st.busy ? 'disabled' : false, text: st.busy ? 'Checking in...' : 'Check in', 'aria-label': 'Check in for ' + a.exam, onclick: function () { checkIn(a.id); } })
+            : h('span', { class: 'muted', style: 'font-weight:bold', text: a.state === 'early' ? 'Check-in opens at ' + a.opens : a.state === 'in' ? 'Already checked in' : a.state === 'done' ? 'Already finished' : 'Please see staff' });
+          card.push(h('div', { class: 'appt' }, [h('div', { class: 'what' }, [h('b', { text: a.exam }), h('span', { class: 'muted', text: a.name + ' | ' + a.start })]), right]));
+        });
+        card.push(h('div', { class: 'actions' }, [h('button', { type: 'button', text: 'Start over', onclick: function () { home(); } })]));
+      }
+      kids.push(h('div', { class: 'card' }, card));
+    }
+
+    app.replaceChildren.apply(app, kids);
+    var focus = st.view === 'done' ? document.getElementById('doneBtn') : st.view === 'setup' ? document.getElementById('sBack') : document.getElementById('q');
+    if (focus && !(st.view === 'home' && st.list)) focus.focus();
+  }
+
+  /* a handheld scanner types into the box; keep the box focused so a scan always lands there */
+  document.addEventListener('click', function (e) { if (st.view === 'home' && !st.list && !/^(INPUT|BUTTON|A)$/.test(e.target.tagName)) { var q = document.getElementById('q'); if (q) q.focus(); } });
+  /* an idle list of appointments clears itself, so the next student does not see the last one */
+  setInterval(function () { if (st.view === 'home' && st.list && !st.busy && Date.now() - st.listAt > 45000) home(); }, 5000);
+  render();
+})();
+</script>
+</body>
+</html>
